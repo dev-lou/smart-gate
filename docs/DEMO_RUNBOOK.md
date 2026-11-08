@@ -12,7 +12,7 @@ One page. Follow this order and the live demo cannot fail.
 | 2 | Run `database/schema.sql`, then any migrations you have not applied yet (`006` → `020`) | Supabase → SQL Editor | ☐ |
 | 3 | Verify with one paste: run `database/verify.sql` → every row PASS | Supabase SQL Editor | ☐ |
 | 4 | Flash `hardware/esp32/smart_gate_esp32.ino` to the ESP32 (Arduino IDE + WebSockets library) | Arduino IDE | ☐ |
-| 5 | Enrol **3 demo students** (5 angles each) and **1 guest with a pass expiring in 2 minutes** | Guard Station `:3001` | ☐ |
+| 5 | Enrol **3 demo students** (5 angles each) and **1 guest with a pass expiring in 2 minutes** — tick the Data Privacy consent box or registration will not save | Guard Station `:3001` | ☐ |
 | 6 | On the tablet: open the kiosk **once while online** → let the models load (~5 s) → sync → "Profiles" count = enrolled students | Kiosk `:3002` | ☐ |
 | 7 | **Airplane-mode test**: network off → reload kiosk → recognition, decision and gate command must all still work, logs queue | Tablet | ☐ |
 | 8 | Reconnect → logs auto-sync, heartbeat row appears in Dashboard → Kiosk Health | Tablet + Dashboard `:3000` | ☐ |

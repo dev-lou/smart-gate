@@ -159,7 +159,12 @@ export default function StudentsPage() {
     };
   }, [qrStudent]);
   const [guestOpen, setGuestOpen] = useState(false);
-  const [guestForm, setGuestForm] = useState({ name: "", purpose: "", contact: "" });
+  const [guestForm, setGuestForm] = useState({
+    name: "",
+    purpose: "",
+    contact: "",
+    consent: false,
+  });
   const [guestPhotos, setGuestPhotos] = useState<EditPhoto[]>(emptyEditPhotos);
   const [guestCameraIndex, setGuestCameraIndex] = useState<number | null>(null);
   const [guestSaving, setGuestSaving] = useState(false);
@@ -283,7 +288,7 @@ export default function StudentsPage() {
   }, [personTab, loadGuests]);
 
   function openGuestModal() {
-    setGuestForm({ name: "", purpose: "", contact: "" });
+    setGuestForm({ name: "", purpose: "", contact: "", consent: false });
     setGuestPhotos(emptyEditPhotos());
     setGuestCameraIndex(null);
     setGuestOpen(true);
@@ -409,6 +414,13 @@ export default function StudentsPage() {
       pushToast("error", "Please take or upload at least one photo");
       return;
     }
+    if (!guestForm.consent) {
+      pushToast(
+        "error",
+        "Data-privacy consent is required — the guest must agree before registration",
+      );
+      return;
+    }
     setGuestSaving(true);
     const supabase = getSupabase();
     if (!supabase) {
@@ -429,14 +441,24 @@ export default function StudentsPage() {
         const { data: urlData } = supabase.storage.from("student-photos").getPublicUrl(photoPath);
         photoUrls.push(urlData?.publicUrl || photoPath);
       }
-      const { error: err } = await supabase.from("guests").insert({
+      const guestPayload: Record<string, unknown> = {
         name: guestForm.name.trim(),
         purpose: guestForm.purpose.trim(),
         contact: guestForm.contact.trim() || null,
         photo_url: JSON.stringify(photoUrls),
         is_active: true,
-      });
-      if (err) throw err;
+        consent_given: true,
+        consent_at: new Date().toISOString(),
+      };
+      let insertError = (await supabase.from("guests").insert(guestPayload)).error;
+      if (insertError && (insertError.code === "42703" || insertError.code === "PGRST204")) {
+        // Migration 021 not applied yet — save without the consent columns.
+        console.warn("[Dashboard] 021 not applied — saving guest without consent columns.");
+        delete guestPayload.consent_given;
+        delete guestPayload.consent_at;
+        insertError = (await supabase.from("guests").insert(guestPayload)).error;
+      }
+      if (insertError) throw insertError;
       pushToast("success", `${guestForm.name} registered as guest`);
       closeGuestModal();
       void loadGuests();
@@ -1793,6 +1815,21 @@ export default function StudentsPage() {
               </div>
             </div>
 
+            <label className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl cursor-pointer">
+              <input
+                type="checkbox"
+                checked={guestForm.consent}
+                onChange={(e) => setGuestForm((f) => ({ ...f, consent: e.target.checked }))}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+              />
+              <span className="text-xs text-surface-700 leading-relaxed">
+                <span className="font-bold text-surface-900">Data-privacy consent * — </span>I
+                confirm the guest consented to the collection of their name, contact, and facial
+                photos for gate access and campus security (Data Privacy Act of 2012, RA 10173).
+                Registration cannot proceed without it.
+              </span>
+            </label>
+
             <div className="p-6 border-t border-surface-100 flex justify-end gap-2">
               <button
                 onClick={closeGuestModal}
@@ -1802,7 +1839,7 @@ export default function StudentsPage() {
               </button>
               <button
                 onClick={saveGuest}
-                disabled={guestSaving}
+                disabled={guestSaving || !guestForm.consent}
                 className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 {guestSaving ? "Registering..." : "Register Guest"}

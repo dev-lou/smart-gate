@@ -111,6 +111,7 @@ interface EnrollmentForm {
   contact: string;
   host_name: string;
   valid_until: string;
+  consent: boolean;
 }
 
 interface SyncStatus {
@@ -137,6 +138,7 @@ export default function GuardPage() {
     contact: "",
     host_name: "",
     valid_until: "",
+    consent: false,
   });
 
   // 🔴 ACCURACY FIX #4: Multiple photo slots instead of single photo
@@ -425,6 +427,7 @@ export default function GuardPage() {
       contact: "",
       host_name: "",
       valid_until: "",
+      consent: false,
     });
     setEnrollStep(1);
   };
@@ -445,6 +448,13 @@ export default function GuardPage() {
     }
     if (takenPhotos.length === 0) {
       pushToast("error", "Please take at least one photo");
+      return;
+    }
+    if (!form.consent) {
+      pushToast(
+        "error",
+        "Data-privacy consent is required — the guest must agree before registration",
+      );
       return;
     }
 
@@ -508,6 +518,8 @@ export default function GuardPage() {
         status: "active",
         photo_url: photoUrlJson,
         is_active: true,
+        consent_given: true,
+        consent_at: new Date().toISOString(),
       };
       let insertError = (await supabase.from("guests").insert(guestPayload)).error;
       if (insertError && (insertError as { code?: string }).code === "42703") {
@@ -517,6 +529,8 @@ export default function GuardPage() {
         delete guestPayload.host_name;
         delete guestPayload.valid_until;
         delete guestPayload.status;
+        delete guestPayload.consent_given;
+        delete guestPayload.consent_at;
         insertError = (await supabase.from("guests").insert(guestPayload)).error;
       }
 
@@ -1505,6 +1519,29 @@ export default function GuardPage() {
                     </div>
                   </div>
 
+                  {/* Data-Privacy Consent */}
+                  <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm">
+                    <label className="flex items-start gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={form.consent}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, consent: e.target.checked }))
+                        }
+                        className="mt-1 h-4 w-4 shrink-0 accent-emerald-600"
+                      />
+                      <span className="text-sm text-surface-700 leading-relaxed">
+                        <span className="font-bold text-surface-900">
+                          Data-privacy consent * —{" "}
+                        </span>
+                        I have informed the guest and obtained their consent to collect their name,
+                        contact details, and facial photos for gate access and campus security, in
+                        line with the Data Privacy Act of 2012 (RA 10173). Registration cannot
+                        proceed without it.
+                      </span>
+                    </label>
+                  </div>
+
                   {/* Ready Notice */}
                   <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3">
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -1581,7 +1618,7 @@ export default function GuardPage() {
                   <button
                     type="button"
                     onClick={handleSubmit}
-                    disabled={syncing.status === "syncing"}
+                    disabled={syncing.status === "syncing" || !form.consent}
                     className="btn-primary px-8 py-3 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {syncing.status === "syncing" ? (
