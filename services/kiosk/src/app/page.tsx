@@ -1477,8 +1477,9 @@ export default function KioskPage() {
     };
     setSlotPhaseAt(slot, "confirmed");
     setScanStep("done");
+    // No cue here either: a decoded QR names the student, it does not admit
+    // them. The uniform read still has to run, and the welcome waits for it.
     setStatusMessage(`${person.name} — check the name, then press Next`);
-    playCue("grant");
     setFlow("locked");
   }
 
@@ -1564,7 +1565,13 @@ export default function KioskPage() {
     setSlotPhaseAt(0, "confirmed");
     setStatusMessage(`${lockedId.name} — uniform OK. Press Open Gate.`);
     setScanStep("done");
-    playCue("grant");
+    // Welcome audio belongs here — the uniform read has finished and passed —
+    // and nowhere earlier. Throttled per person so one visit is greeted once.
+    const greetedAt = Date.now();
+    if (shouldAnnounceWelcome(welcomeRef.current, lockedId.id, greetedAt)) {
+      welcomeRef.current = { id: lockedId.id, at: greetedAt };
+      playCue("grant");
+    }
     setFlow("uniformPass");
   }
 
@@ -1895,19 +1902,13 @@ export default function KioskPage() {
       confirmedRef.current = c;
       setConfirmed(c);
     }
-    // ─── Welcome, every single arrival ─────────────────
-    // Said here — on recognition — and not in the grant branch below, because
-    // the decision gate deliberately suppresses repeat rows: a student recorded
-    // a moment ago, or one read again before the gate re-armed, still walked up
-    // and should still be greeted. Throttled per person so one visit isn't
-    // greeted on every frame.
-    if (match.person) {
-      const greetedAt = Date.now();
-      if (shouldAnnounceWelcome(welcomeRef.current, match.person.id, greetedAt)) {
-        welcomeRef.current = { id: match.person.id, at: greetedAt };
-        playCue("grant");
-      }
-    }
+    // ─── Silence until the uniform is read ─────────────
+    // The welcome used to fire here, on recognition, which meant the kiosk
+    // greeted a student while it was still reading their uniform — the
+    // greeting talked over the read and could even talk over the denial that
+    // followed. A recognised face is not an accepted visit. The welcome now
+    // plays from passLocked(), the moment the uniform read has finished and
+    // cleared.
 
     // No card here: a name belongs to a DECISION, not to a read. Writing one at
     // this point made a standing student's name reappear every time their window

@@ -43,11 +43,13 @@ export const WELCOME_REPEAT_MS = 30_000;
 /**
  * Should the kiosk greet this arrival out loud?
  *
- * The welcome used to be bound to a GRANT, so it only played when a full
- * decision ran — a student already recorded inside the one-minute window, or
- * one read again before the decision gate re-armed, arrived in silence. Every
- * recognised arrival gets its welcome; the only guard is against repeating it
- * for the same person who has not moved.
+ * Called from the point where a visit has been ACCEPTED — the uniform read has
+ * finished and passed — never on face recognition. Greeting a recognised face
+ * made the kiosk talk while it was still reading the uniform, and let the
+ * greeting play over the denial that sometimes followed it.
+ *
+ * The guard is against repeating: one visit is one welcome, however many frames
+ * recognise the same person standing there.
  */
 export function shouldAnnounceWelcome(
   last: { id: string; at: number } | null | undefined,

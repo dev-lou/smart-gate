@@ -398,9 +398,13 @@ function torsoToClipInput(
 
 // ─── Main Check ─────────────────────────────────────────────
 
+// One neutral sentence for every refusal. The kiosk does not tell a student
+// what it thinks they are wearing ("coloured shirts are not accepted", "reads
+// as a hoodie"): that is not the terminal's business and reads as an
+// accusation. "Not in uniform" states the rule and nothing else. The sharper
+// reason (`garment` vs `colour`) stays in the log code and the confidence.
 const DETAIL_PASS = "✅ School uniform detected";
-const DETAIL_NO_GARMENT = "❌ No school uniform detected — wear your CICT uniform to enter";
-const DETAIL_WRONG_COLOUR = "❌ Not the grey CICT uniform — coloured shirts are not accepted";
+const DETAIL_NOT_IN_UNIFORM = "❌ Not in uniform — please wear your school uniform to enter";
 
 /**
  * Is this student wearing the prescribed uniform?
@@ -456,12 +460,7 @@ export async function checkUniform(
     // naming it ("reads as a hoodie") told the student what the model guessed
     // they wore, which is not the terminal's business and reads as an accusation.
     const decision = evaluateUniformDecision({ probs, positiveIdx, color });
-    const detail =
-      decision.reason === "pass"
-        ? DETAIL_PASS
-        : decision.reason === "colour"
-          ? DETAIL_WRONG_COLOUR
-          : DETAIL_NO_GARMENT;
+    const detail = decision.reason === "pass" ? DETAIL_PASS : DETAIL_NOT_IN_UNIFORM;
 
     return {
       ok: decision.ok,
