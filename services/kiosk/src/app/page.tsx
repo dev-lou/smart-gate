@@ -1607,6 +1607,14 @@ export default function KioskPage() {
       }
       return;
     }
+    // Settings → Require Uniform OFF: the dashboard promises "grant on face
+    // match alone", and until now the kiosk loaded the setting but never read
+    // it, so the switch changed nothing on screen. Honour it here — the one
+    // place a student's dress check happens.
+    if (!settingsRef.current.uniformEnabled) {
+      passLocked(lockedId, "Uniform check disabled in Settings");
+      return;
+    }
     const video = videoRef.current;
     const vw = video?.videoWidth ?? 0;
     const vh = video?.videoHeight ?? 0;
@@ -1695,7 +1703,7 @@ export default function KioskPage() {
       success: true,
       confidence: lockedId.confidence,
       failure_reason: passNote,
-      uniform_ok: lockedId.isGuest ? null : true,
+      uniform_ok: lockedId.isGuest || !settingsRef.current.uniformEnabled ? null : true,
       reason_code: lockedId.isGuest
         ? "GUEST_PASS_VALID"
         : lockedId.method === "qr"

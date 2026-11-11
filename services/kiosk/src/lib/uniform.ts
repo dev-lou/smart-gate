@@ -18,12 +18,33 @@ import * as ort from "onnxruntime-web";
  * "a school uniform polo" and "a plain t-shirt" / "a hoodie" / "a jacket".
  * Zero-shot: no training, no dataset, no labels — the prompts ARE the classes.
  *
+ * ─── WHY THERE IS ALSO A COLOUR GUARD ───────────────────────
+ * The prompts alone were not enough. The old set asked only "is this a school
+ * uniform polo?" with no colour in it, so a YELLOW collared polo won that prompt
+ * outright and the gate granted. The prescribed uniform is a light grey polo
+ * (black collar, no logo), and grey shades vary a little between uniforms.
+ *
+ * So the check is now two independent questions, and BOTH must say yes:
+ *
+ *   1. Is this a collared uniform-style polo rather than a tee / hoodie /
+ *      jacket / dress shirt?  → CLIP, with colour words in the prompts and
+ *      coloured-polo prompts as explicit negatives.
+ *   2. Is the garment neutral grey rather than some saturated colour?
+ *      → pixel statistics, which cannot be talked into a wrong answer by a
+ *      prompt, however the model was trained.
+ *
+ * The split is deliberate: CLIP is poor at exact shades but knows garment
+ * types; saturation maths knows colour exactly but is blind to garment type
+ * (a grey hoodie and a black jacket are neutral too, which is why question 1
+ * still has to pass on its own).
+ *
  * Pipeline:
  * 1. Cut the torso band under the face (torsoRegion)
  * 2. Cover-resize it to 224x224 and normalize with CLIP's constants
  * 3. Run the CLIP vision encoder (ONNX, ~89 MB, cached by the service worker)
- * 4. Softmax the image embedding against precomputed prompt embeddings
- * 5. Grant only when the uniform prompts win clearly over every negative one
+ * 4. Compare the image embedding to the precomputed prompt embeddings
+ * 5. Grant only when the best uniform prompt wins clearly over every negative
+ *    one AND the torso is neutral grey
  *
  * The prompt embeddings are precomputed (uniform_prompts.json) so the tablet
  * only ever downloads the vision encoder — no tokenizer, no text encoder.
@@ -52,17 +73,43 @@ const CLIP_STD = [0.26862954, 0.26130258, 0.27577711];
 const LOGIT_SCALE = 100;
 
 /**
- * How sure the uniform prompts must be before entry is granted.
+ * How sure the BEST single uniform prompt must be before entry is granted.
  *
- * Measured on real samples: uniform photos score 0.93–0.97, plain t-shirt /
- * grey polo / hoodie land at 0.17–0.25. 0.60 sits in the empty middle of that
- * gap, and the margin rule keeps a borderline case (two prompts near-tied) from
- * being read as a uniform just because it edged past the threshold.
+ * This used to be the sum of every positive prompt's probability, which let two
+ * lukewarm prompts (0.32 + 0.32) outvote six negatives sitting at 0.06 each.
+ * One prompt has to mean it now.
  */
-const MIN_UNIFORM_PROBABILITY = 0.6;
+export const MIN_UNIFORM_PROBABILITY = 0.6;
 
-/** How far ahead of the best negative prompt the uniform prompts must be. */
-const MIN_UNIFORM_MARGIN = 0.2;
+/** How far ahead of the best negative prompt the uniform prompt must be. */
+export const MIN_UNIFORM_MARGIN = 0.2;
+
+/**
+ * Colour guard: a pixel counts as "neutral" below this HSV saturation.
+ *
+ * Generous on purpose — grey fabric under warm indoor light picks up a colour
+ * cast, and the uniform itself is sold in a lighter and a darker grey. Real
+ * coloured shirts sit far above it (yellow ≈ 0.8–1.0), so the gap is wide.
+ */
+export const NEUTRAL_MAX_SATURATION = 0.35;
+
+/** Share of the sampled torso that must be neutral for the guard to pass. */
+export const NEUTRAL_MIN_FRACTION = 0.55;
+
+/**
+ * Pixels darker than this are not judged at all: an unlit corner or the black
+ * collar reads as low saturation for the wrong reason and says nothing about
+ * whether the SHIRT is grey.
+ */
+const MIN_NEUTRAL_LUMA = 0.08;
+
+/**
+ * The colour guard samples the lower part of the crop. The band starts under
+ * the chin, so its top rows can still catch neck and jaw (skin is saturated
+ * orange, which would count against a real uniform); the chest and stomach
+ * below it are where the fabric actually is.
+ */
+const COLOUR_SAMPLE_TOP = 0.4;
 
 // ─── State ──────────────────────────────────────────────────
 
@@ -174,16 +221,141 @@ export function qrFallbackFaceBbox(): [number, number, number, number] {
   return [0.5 - 0.15, 0.12, 0.3, 0.3];
 }
 
+// ─── Colour Guard ───────────────────────────────────────────
+
+export interface GarmentColorStats {
+  /** Share of judged pixels that are near-grey (low saturation, lit enough). */
+  neutralFraction: number;
+  /** Mean HSV saturation over every judged pixel. */
+  meanSaturation: number;
+  /** Mean luminance (0–1, Rec. 601 weights) over every judged pixel. */
+  meanLuma: number;
+}
+
+const EMPTY_COLOR_STATS: GarmentColorStats = {
+  neutralFraction: 0,
+  meanSaturation: 0,
+  meanLuma: 0,
+};
+
+/**
+ * Measure how grey the garment is.
+ *
+ * Deliberately tolerant of the SHADE: a lighter and a darker grey both read as
+ * low saturation, which is the only property every version of the prescribed
+ * uniform shares. A coloured shirt cannot pass however bright or dark it is,
+ * because colour is saturation, not lightness. Pixels too dark to judge (black
+ * collar, shadow) are skipped rather than counted as fabric.
+ *
+ * @param pixels RGBA bytes (canvas `ImageData.data`).
+ * @param startIndex Index of the first RGBA byte to judge (default: 0).
+ */
+export function garmentColorStats(pixels: ArrayLike<number>, startIndex = 0): GarmentColorStats {
+  let neutral = 0;
+  let judged = 0;
+  let saturationSum = 0;
+  let lumaSum = 0;
+
+  for (let i = Math.max(0, startIndex); i + 3 < pixels.length; i += 4) {
+    const r = pixels[i] / 255;
+    const g = pixels[i + 1] / 255;
+    const b = pixels[i + 2] / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const saturation = max > 0 ? (max - min) / max : 0;
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+    saturationSum += saturation;
+    lumaSum += luma;
+    judged += 1;
+    if (saturation <= NEUTRAL_MAX_SATURATION && luma >= MIN_NEUTRAL_LUMA) neutral += 1;
+  }
+
+  if (judged === 0) return { ...EMPTY_COLOR_STATS };
+
+  return {
+    neutralFraction: neutral / judged,
+    meanSaturation: saturationSum / judged,
+    meanLuma: lumaSum / judged,
+  };
+}
+
+/** True when the garment reads as neutral grey rather than a colour. */
+export function isNeutralGarment(stats: GarmentColorStats): boolean {
+  return stats.neutralFraction >= NEUTRAL_MIN_FRACTION;
+}
+
+// ─── Decision Rule ──────────────────────────────────────────
+
+/**
+ * Why a read was refused, so the caller can word the denial and the log code:
+ * - `pass`    uniform prompt won and the garment is neutral grey
+ * - `garment` what is on the torso is not a uniform polo at all
+ * - `colour`  it is a collared polo, but not the grey one
+ */
+export type UniformFailureReason = "pass" | "garment" | "colour";
+
+export interface UniformDecision {
+  ok: boolean;
+  /** Probability of the strongest uniform prompt (not a sum). */
+  confidence: number;
+  reason: UniformFailureReason;
+}
+
+/**
+ * Combine the CLIP vote with the colour guard.
+ *
+ * The prompt vote is "best uniform prompt vs best plain-clothes prompt", not a
+ * sum: two prompts that each half-fit a garment must not add up to a pass. The
+ * colour guard then has the final say on shade, because CLIP's opinion of
+ * "light grey" is far weaker than a saturation count.
+ *
+ * `probs` are the softmax probabilities aligned with the prompt list, and
+ * `positiveIdx` marks the uniform prompts.
+ */
+export function evaluateUniformDecision(args: {
+  probs: number[];
+  positiveIdx: number[];
+  color: GarmentColorStats;
+}): UniformDecision {
+  const { probs, positiveIdx: positives, color } = args;
+
+  let bestPositive = 0;
+  let bestPositiveIdx = -1;
+  for (const i of positives) {
+    if (i < 0 || i >= probs.length) continue;
+    if (probs[i] > bestPositive) {
+      bestPositive = probs[i];
+      bestPositiveIdx = i;
+    }
+  }
+
+  let bestNegative = 0;
+  for (let i = 0; i < probs.length; i++) {
+    if (positives.includes(i) || i === bestPositiveIdx) continue;
+    if (probs[i] > bestNegative) bestNegative = probs[i];
+  }
+
+  if (bestPositive < MIN_UNIFORM_PROBABILITY || bestPositive - bestNegative < MIN_UNIFORM_MARGIN) {
+    return { ok: false, confidence: bestPositive, reason: "garment" };
+  }
+  if (!isNeutralGarment(color)) {
+    return { ok: false, confidence: bestPositive, reason: "colour" };
+  }
+  return { ok: true, confidence: bestPositive, reason: "pass" };
+}
+
 // ─── Preprocessing ──────────────────────────────────────────
 
 /**
  * Cut the torso band out of the live video and turn it into CLIP's input
  * tensor: 224x224, cover-cropped (no stretching), RGB, CLIP-normalized CHW.
+ * The same pixels feed the colour guard, so no second camera read is needed.
  */
 function torsoToClipInput(
   video: HTMLVideoElement,
   region: { x: number; y: number; width: number; height: number },
-): Float32Array {
+): { input: Float32Array; color: GarmentColorStats } {
   const canvas = document.createElement("canvas");
   canvas.width = CLIP_SIZE;
   canvas.height = CLIP_SIZE;
@@ -216,17 +388,26 @@ function torsoToClipInput(
     out[pixels + i] = (data[o + 1] / 255 - CLIP_MEAN[1]) / CLIP_STD[1];
     out[2 * pixels + i] = (data[o + 2] / 255 - CLIP_MEAN[2]) / CLIP_STD[2];
   }
-  return out;
+
+  // Colour guard on the chest/stomach rows only — see COLOUR_SAMPLE_TOP.
+  const colourStartRow = Math.floor(CLIP_SIZE * COLOUR_SAMPLE_TOP);
+  const color = garmentColorStats(data, colourStartRow * CLIP_SIZE * 4);
+
+  return { input: out, color };
 }
 
 // ─── Main Check ─────────────────────────────────────────────
 
+const DETAIL_PASS = "✅ School uniform detected";
+const DETAIL_NO_GARMENT = "❌ No school uniform detected — wear your CICT uniform to enter";
+const DETAIL_WRONG_COLOUR = "❌ Not the grey CICT uniform — coloured shirts are not accepted";
+
 /**
- * Is this student wearing the uniform?
+ * Is this student wearing the prescribed uniform?
  *
  * @param video - The video element with the camera feed
  * @param faceBbox - Face bounding box [x, y, w, h] as ratios of the frame
- * @param _expectedUniform - Kept for call-site compatibility; CLIP decides on
+ * @param _expectedUniform - Kept for call-site compatibility; the check judges
  *   the garment itself, so the course's uniform name no longer changes the run.
  * @param _canvas - Unused (kept for call-site compatibility).
  */
@@ -248,7 +429,7 @@ export async function checkUniform(
 
   try {
     const region = torsoRegion(faceBbox, video);
-    const input = torsoToClipInput(video, region);
+    const { input, color } = torsoToClipInput(video, region);
     const tensor = new ort.Tensor("float32", input, [1, 3, CLIP_SIZE, CLIP_SIZE]);
     const feeds: Record<string, ort.Tensor> = { pixel_values: tensor };
     const results = await session.run(feeds);
@@ -270,26 +451,25 @@ export async function checkUniform(
     const total = exps.reduce((a, b) => a + b, 0);
     const probs = exps.map((e) => e / total);
 
-    // Every "uniform" phrasing together vs the strongest "plain clothes"
-    // prompt. The garment the negatives landed on is NOT reported: naming it
-    // ("reads as a hoodie") told the student what the model guessed they wore,
-    // which is not the terminal's business and reads as an accusation.
-    const positive = positiveIdx.reduce((a, i) => a + probs[i], 0);
-    let bestNegative = 0;
-    for (let i = 0; i < probs.length; i++) {
-      if (positiveIdx.includes(i)) continue;
-      if (probs[i] > bestNegative) bestNegative = probs[i];
-    }
-
-    const ok = positive >= MIN_UNIFORM_PROBABILITY && positive - bestNegative >= MIN_UNIFORM_MARGIN;
+    // Best uniform prompt vs the strongest plain-clothes prompt, then the
+    // colour guard. The garment the negatives landed on is NOT reported:
+    // naming it ("reads as a hoodie") told the student what the model guessed
+    // they wore, which is not the terminal's business and reads as an accusation.
+    const decision = evaluateUniformDecision({ probs, positiveIdx, color });
+    const detail =
+      decision.reason === "pass"
+        ? DETAIL_PASS
+        : decision.reason === "colour"
+          ? DETAIL_WRONG_COLOUR
+          : DETAIL_NO_GARMENT;
 
     return {
-      ok,
-      confidence: positive,
-      detail: ok
-        ? "✅ School uniform detected"
-        : "❌ No school uniform detected — wear your uniform to enter",
-      detectedType: ok ? "cict_male_uniform" : undefined,
+      ok: decision.ok,
+      confidence: decision.confidence,
+      detail,
+      // "Wrong uniform" (something uniform-like, wrong colour) is a different
+      // failure from "no uniform", and the log codes tell them apart.
+      detectedType: decision.reason === "colour" ? "wrong_colour_uniform" : undefined,
       bbox: [
         region.x / (video.videoWidth || 1),
         region.y / (video.videoHeight || 1),

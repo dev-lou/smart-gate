@@ -50,8 +50,9 @@ One page. Follow this order and the live demo cannot fail.
 
 > "This is a smart gate kiosk. Everything runs in the browser — face detection
 > and ArcFace recognition at 512 dimensions, a confirmation step that needs five
-> matching reads before it will trust a face, a uniform check on the grey
-> polo, and a policy layer for guest passes and lockdown. It's offline-first: the models and student data live on
+> matching reads before it will trust a face, a uniform check that grants only
+> on the grey polo (a collared shirt in any other colour is refused), and a
+> policy layer for guest passes and lockdown. It's offline-first: the models and student data live on
 > the tablet, and decisions queue locally and sync to Supabase when a connection
 > returns. The ESP32 moves the arm over its own hotspot, and the kiosk waits for
 > the controller to confirm the barrier opened before it says so."

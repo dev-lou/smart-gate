@@ -221,9 +221,19 @@ initUniformDetector(): Promise<boolean>
   → Loads the CLIP vision session + `uniform_prompts.json` embeddings
 
 checkUniform(video, faceBbox, _expectedUniform?, _canvas?): Promise<UniformCheckResult>
-  → Torso crop under the face → zero-shot grey-polo vs plain-clothes →
-    { ok, confidence, detail }; grants only at P(uniform) ≥ 0.60 with a
-    0.20 margin, else NO_UNIFORM / WRONG_UNIFORM
+  → Torso crop under the face → zero-shot grey-polo vs plain-clothes, then a
+    colour guard on the same pixels → { ok, confidence, detail }; grants only
+    when the best uniform prompt ≥ 0.60 with a 0.20 margin over the best
+    plain-clothes prompt AND the torso is neutral grey, else NO_UNIFORM /
+    WRONG_UNIFORM (a uniform-shaped garment in the wrong colour)
+
+garmentColorStats(pixels, startIndex?): GarmentColorStats
+  → Share of the sampled torso that is near-grey (low saturation, lit enough),
+    mean saturation and mean luma — shade-tolerant, so every legit grey passes
+
+evaluateUniformDecision({ probs, positiveIdx, color }): UniformDecision
+  → Pure rule: best single uniform prompt vs best negative, then the colour
+    guard; returns reason "pass" | "garment" | "colour"
 
 torsoRegion(faceBbox, video): Bbox
   → Torso crop under the detected face

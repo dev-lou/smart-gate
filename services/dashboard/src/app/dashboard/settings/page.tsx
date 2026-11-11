@@ -57,7 +57,7 @@ const SETTING_META: Record<
     label: "Require Uniform",
     type: "boolean",
     description:
-      "Enforce the dress check at the gate before granting access. When ON the kiosk reads the student's torso with the uniform model and denies entry when no uniform of their course is detected. Guests always skip this check. Turn OFF to grant on face match alone.",
+      "Enforce the dress check at the gate before granting access. When ON the kiosk reads the student's torso and denies entry unless it is the prescribed grey CICT polo — a collared shirt in another colour (yellow, white, navy…) is refused as well. Guests always skip this check. Turn OFF to grant on face match alone.",
   },
   lockdown_mode: {
     label: "Campus Lockdown",

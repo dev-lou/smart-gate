@@ -45,10 +45,16 @@ No target-FMR sweep has been run against the enrolled population, so this
 prototype cannot state a false-accept rate for the school's own students.
 
 The uniform check is a separate gate, not part of the face score. A torso
-crop is judged zero-shot by CLIP against the grey-uniform prompt and grants
-only at P(uniform) ≥ 0.60 with a 0.20 margin over plain-clothes prompts;
-otherwise the decision is NO_UNIFORM / WRONG_UNIFORM. The school-ID QR path
-skips the face step but never the uniform step.
+crop is judged zero-shot by CLIP and grants only when the best uniform prompt
+reaches 0.60 with a 0.20 margin over the best plain-clothes prompt AND a
+colour guard reads the same torso as neutral grey; otherwise the decision is
+NO_UNIFORM / WRONG_UNIFORM. The colour guard exists because prompts alone
+described only "a school uniform polo", so a collared polo in any colour won
+the vote — the guard measures saturation, so a coloured shirt cannot pass and
+a lighter or darker grey both can. Its limit is honest: saturation says
+nothing about garment type, so a white polo or a grey hoodie still has to be
+refused by the prompts. The school-ID QR path skips the face step but never
+the uniform step.
 
 ## 4.3 Decision Integrity
 
