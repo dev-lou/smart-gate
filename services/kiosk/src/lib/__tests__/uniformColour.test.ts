@@ -63,6 +63,15 @@ describe("garmentColorStats", () => {
     expect(isNeutralGarment(stats)).toBe(true);
   });
 
+  it("accepts the blue cast indoor lighting puts on grey fabric", () => {
+    // The prescribed uniform photographs blue-grey under the gate's cool white
+    // balance: saturation ~0.26, past the old 0.25 ceiling and nowhere near the
+    // ~0.8 of a real navy polo.
+    const stats = garmentColorStats(solid(140, 155, 190, 64));
+    expect(stats.meanSaturation).toBeGreaterThan(0.25);
+    expect(isNeutralGarment(stats)).toBe(true);
+  });
+
   it("tolerates the warm cast indoor lighting puts on grey fabric", () => {
     // A neutral grey under tungsten light picks up a little saturation.
     const stats = garmentColorStats(solid(205, 200, 190, 64));

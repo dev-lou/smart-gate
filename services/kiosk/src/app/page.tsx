@@ -36,6 +36,7 @@ import {
   qrFallbackFaceBbox,
   torsoRegion,
   type UniformCheckResult,
+  type UniformDebug,
 } from "@/lib/uniform";
 import {
   connectToGate,
@@ -462,6 +463,8 @@ export default function KioskPage() {
   // that can't are invisible to the matcher — the student stands at the gate,
   // nothing matches, and nobody can tell whether the terminal or the enrollment
   // is at fault. Track it so it is impossible to miss before a demo.
+  /** Numbers behind the last dress check, shown on the operator panel. */
+  const [lastUniformRead, setLastUniformRead] = useState<UniformDebug | null>(null);
   const [enrollmentHealth, setEnrollmentHealth] = useState({
     total: 0,
     withFace: 0,
@@ -1727,6 +1730,9 @@ export default function KioskPage() {
       detail: "Uniform detector unavailable",
     }));
     uniformScanRef.current = null;
+    // Keep the numbers where the operator can read them: a refusal on a tablet
+    // is otherwise an unfalsifiable "not in uniform".
+    setLastUniformRead(uniformCheck.debug ?? null);
     // Retake was pressed mid-read: the stale result belongs to nobody now.
     // (Template widens the read: the entry guard narrowed `.current` to
     // "locked", so comparing the ref directly is a type error here.)
@@ -3920,6 +3926,14 @@ export default function KioskPage() {
                 className={`font-bold ${uniformEnforced ? "text-green-600" : "text-surface-400"}`}
               >
                 {uniformEnforced ? "FACE + UNIFORM" : "FACE + PASS"}
+              </span>
+            </div>
+            <div className="flex justify-between items-start gap-3">
+              <span className="text-surface-500 shrink-0">Last uniform read</span>
+              <span className="font-mono text-[11px] font-bold text-surface-900 text-right leading-snug">
+                {lastUniformRead
+                  ? `${lastUniformRead.reason === "pass" ? "PASS" : lastUniformRead.reason.toUpperCase()} · grey ${lastUniformRead.greyFraction.toFixed(2)} · sat ${lastUniformRead.saturation.toFixed(2)} · luma ${lastUniformRead.luma.toFixed(2)} · trim ${lastUniformRead.darkTrim.toFixed(3)} · polo ${lastUniformRead.bestPositive.toFixed(2)} · plain ${lastUniformRead.bestNegative.toFixed(2)}`
+                  : "—"}
               </span>
             </div>
             <div className="flex justify-between">

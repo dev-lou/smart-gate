@@ -65,6 +65,26 @@ export interface UniformCheckResult {
   detectedType?: string;
   classId?: number;
   bbox?: [number, number, number, number];
+  /**
+   * The numbers behind the verdict, for the operator panel.
+   *
+   * Without these, a refusal is indistinguishable from a wrong uniform: the
+   * student sees one neutral sentence and nobody can tell whether the colour
+   * test, the neckline test or CLIP's vote said no. Console logs are no help on
+   * a tablet that nobody can open devtools on.
+   */
+  debug?: UniformDebug;
+}
+
+export interface UniformDebug {
+  bestPositive: number;
+  bestNegative: number;
+  meanPositive: number;
+  greyFraction: number;
+  saturation: number;
+  luma: number;
+  darkTrim: number;
+  reason: UniformFailureReason;
 }
 
 // ─── Constants ──────────────────────────────────────────────
@@ -123,11 +143,12 @@ export const STRONG_TRIM_FRACTION = 0.03;
 /**
  * Colour guard: a pixel counts as grey below this HSV saturation.
  *
- * Generous enough for the warm cast indoor lighting puts on grey fabric (the
- * uniform itself is sold in a lighter and a darker grey), and far below any
- * real colour: yellow ≈ 0.8–1.0, navy ≈ 0.8.
+ * Generous enough for the warm cast and the cool, blue-ish cast indoor lighting
+ * puts on grey fabric — the prescribed uniform photographs blue-grey and
+ * measured ~0.17, with the ceiling at 0.25 leaving little room for a cold
+ * white balance. Still far below any real colour: yellow ≈ 0.8–1.0, navy ≈ 0.8.
  */
-export const NEUTRAL_MAX_SATURATION = 0.25;
+export const NEUTRAL_MAX_SATURATION = 0.35;
 
 /**
  * The band a grey garment sits in. Above it is white / cream / an overexposed
@@ -711,6 +732,16 @@ export async function checkUniform(
       ok: decision.ok,
       confidence: decision.confidence,
       detail,
+      debug: {
+        bestPositive: decision.confidence,
+        bestNegative: decision.bestNegative,
+        meanPositive: decision.meanPositive,
+        greyFraction: color.neutralFraction,
+        saturation: color.meanSaturation,
+        luma: color.meanLuma,
+        darkTrim: color.darkTrimFraction,
+        reason: decision.reason,
+      },
       // "Wrong uniform" (something uniform-like, wrong colour) is a different
       // failure from "no uniform", and the log codes tell them apart.
       detectedType: decision.reason === "colour" ? "wrong_colour_uniform" : undefined,
