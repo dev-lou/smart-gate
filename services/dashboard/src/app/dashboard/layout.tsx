@@ -390,8 +390,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="absolute inset-y-0 left-[3px] w-px bg-white/80" />
           </div>
 
-          {/* Topbar */}
-          <header className="h-16 bg-white/80 backdrop-blur-xl border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30 lg:rounded-tl-[26px]">
+          {/* Topbar. Opaque on purpose: a translucent, backdrop-blurred bar
+              samples the dark rail beside it and smears a dark band over the
+              panel's edge once it sticks. It carries the seam itself so the
+              spine stays unbroken while scrolling. */}
+          <header className="relative h-16 bg-white border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30 lg:rounded-tl-[26px]">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 hidden w-[3px] bg-primary-500/60 lg:block"
+            />
             <div className="flex items-center gap-2 text-surface-500 min-w-0">
               <button
                 onClick={() => setSidebarOpen(true)}
