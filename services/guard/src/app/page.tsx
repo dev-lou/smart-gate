@@ -2460,7 +2460,11 @@ export default function GuardPage() {
                           Guest List
                         </h2>
                         <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-primary-50 text-primary-700 border border-primary-100">
-                          {filteredEnrollments.length} registered
+                          {/* While searching, show matches against the total so a
+                              filter never reads as "no guests exist". */}
+                          {searchQuery
+                            ? `${filteredEnrollments.length} of ${recentEnrollments.length} registered`
+                            : `${recentEnrollments.length} registered`}
                         </span>
                       </div>
                       <p className="text-surface-500 text-sm sm:text-base font-medium mt-1">
