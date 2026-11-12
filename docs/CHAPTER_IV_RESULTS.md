@@ -46,15 +46,18 @@ prototype cannot state a false-accept rate for the school's own students.
 
 The uniform check is a separate gate, not part of the face score. A torso
 crop is judged zero-shot by CLIP and grants only when the best uniform prompt
-reaches 0.60 with a 0.20 margin over the best plain-clothes prompt AND a
-colour guard reads the same torso as neutral grey; otherwise the decision is
-NO_UNIFORM / WRONG_UNIFORM. The colour guard exists because prompts alone
-described only "a school uniform polo", so a collared polo in any colour won
-the vote — the guard measures saturation, so a coloured shirt cannot pass and
-a lighter or darker grey both can. Its limit is honest: saturation says
-nothing about garment type, so a white polo or a grey hoodie still has to be
-refused by the prompts. The school-ID QR path skips the face step but never
-the uniform step.
+reaches 0.70 with a 0.25 margin over the best plain-clothes prompt, the
+uniform prompts broadly agree, the middle of the torso falls in the grey band,
+and a dark collar or placket is visible; otherwise the decision is
+NO_UNIFORM / WRONG_UNIFORM. Each layer covers a different failure. The prompts
+alone described only "a school uniform polo", so a collared polo in any
+colour won the vote. The colour guard measures saturation and lightness, so a
+coloured, white or black shirt cannot pass while both greys can. The collar
+check then refuses a plain grey t-shirt, which CLIP scores almost identically
+to the uniform. A first version sampled a full-width band of the crop, and a
+grey wall behind a navy polo supplied most of the "grey" pixels, so every
+colour was granted; the guard now judges only the middle of the crop. The
+school-ID QR path skips the face step but never the uniform step.
 
 ## 4.3 Decision Integrity
 

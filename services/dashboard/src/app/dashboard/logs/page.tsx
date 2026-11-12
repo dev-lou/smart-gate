@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import {
@@ -294,8 +295,39 @@ export default function LogsPage() {
     URL.revokeObjectURL(url);
   }
 
+  /**
+   * Print the report, not the dashboard.
+   *
+   * The modal lives inside a fixed, scrollable overlay, and hiding the app with
+   * `visibility: hidden` while the report sits in an `overflow`-clipped box is
+   * what produced a blank page in Chrome. Instead the report's own markup is
+   * copied into a body-level node and everything else is `display: none`, so
+   * the printer sees one clean document with no clipped scroll container.
+   */
   function printReport() {
-    window.print();
+    const source = document.getElementById("access-report");
+    const root = document.getElementById("print-root");
+    if (!source || !root) {
+      window.print();
+      return;
+    }
+
+    const cleanup = () => {
+      document.body.classList.remove("printing-report");
+      root.innerHTML = "";
+    };
+
+    root.innerHTML = source.innerHTML;
+    document.body.classList.add("printing-report");
+    // afterprint is what browsers fire once the print preview closes; the
+    // try/catch only covers print() being blocked outright.
+    window.addEventListener("afterprint", cleanup, { once: true });
+    try {
+      window.print();
+    } catch {
+      window.removeEventListener("afterprint", cleanup);
+      cleanup();
+    }
   }
 
   return (
@@ -592,18 +624,38 @@ export default function LogsPage() {
 
             {/* Print-only + on-screen report body */}
             <div id="access-report" className="p-6 sm:p-8 overflow-y-auto">
-              <div className="mb-6">
-                <h1 className="text-2xl font-black text-surface-900">Smart Gate — Access Report</h1>
-                <p className="text-sm text-surface-500 font-medium mt-1">
-                  {dateRangeLabel} · Status: {filter === "all" ? "All" : filter} ·
-                  {search.trim() ? ` Search: "${search.trim()}" ·` : ""} Generated{" "}
-                  {new Date().toLocaleString()} · {collapsedReport.rows.length} arrival
-                  {collapsedReport.rows.length === 1 ? "" : "s"}
-                  {collapsedReport.collapsed > 0
-                    ? ` (${collapsedReport.collapsed} repeat scan${collapsedReport.collapsed === 1 ? "" : "s"} collapsed — first read per person per session)`
-                    : ""}
-                </p>
+              {/* Official letterhead, mirroring the college document template:
+                  seal on the left, Republic / university / campus / college /
+                  contact block beside it, then the report title. */}
+              <div className="flex items-center gap-4 border-b-2 border-surface-900 pb-3 mb-4 report-letterhead">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/isufst-logo.png" alt="ISUFST seal" className="report-seal shrink-0" />
+                <div className="flex-1 text-center leading-tight">
+                  <p className="report-republic">Republic of the Philippines</p>
+                  <p className="report-university">
+                    Iloilo State University of Fisheries Science and Technology
+                  </p>
+                  <p className="report-campus">San Matias, Dingle, Iloilo</p>
+                  <p className="report-college">COLLEGE OF INFORMATICS AND COMPUTING INNOVATIONS</p>
+                  <p className="report-contact">
+                    Website: isufst.edu.ph | Contact No. +639634638274 | Email:
+                    cict_dingle@isufst.edu.ph
+                  </p>
+                </div>
               </div>
+
+              <h1 className="text-center text-xl font-black text-surface-900 uppercase tracking-wide">
+                Smart Gate Access Report
+              </h1>
+              <p className="text-center text-xs text-surface-600 font-medium mt-1 mb-5">
+                {dateRangeLabel} · Status: {filter === "all" ? "All" : filter}
+                {search.trim() ? ` · Search: "${search.trim()}"` : ""} · Generated{" "}
+                {new Date().toLocaleString()} · {collapsedReport.rows.length} arrival
+                {collapsedReport.rows.length === 1 ? "" : "s"}
+                {collapsedReport.collapsed > 0
+                  ? ` (${collapsedReport.collapsed} repeat scan${collapsedReport.collapsed === 1 ? "" : "s"} collapsed — first read per person per session)`
+                  : ""}
+              </p>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
                 {[
@@ -701,19 +753,11 @@ export default function LogsPage() {
         </div>
       )}
 
-      {/* Print CSS: only the report prints, never the app chrome */}
-      <style>{`@media print {
-        body * { visibility: hidden !important; }
-        #access-report, #access-report * { visibility: visible !important; }
-        #access-report {
-          position: absolute !important;
-          inset: 0 !important;
-          max-height: none !important;
-          overflow: visible !important;
-          padding: 0 !important;
-        }
-        #access-report .report-table { font-size: 11px; }
-      }`}</style>
+      {/* The print target must be a direct child of <body> so the print rules
+          can hide the whole app with one selector. Invisible on screen. */}
+      {reportOpen &&
+        typeof document !== "undefined" &&
+        createPortal(<div id="print-root" />, document.body)}
     </div>
   );
 }

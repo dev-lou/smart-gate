@@ -221,19 +221,29 @@ initUniformDetector(): Promise<boolean>
   → Loads the CLIP vision session + `uniform_prompts.json` embeddings
 
 checkUniform(video, faceBbox, _expectedUniform?, _canvas?): Promise<UniformCheckResult>
-  → Torso crop under the face → zero-shot grey-polo vs plain-clothes, then a
-    colour guard on the same pixels → { ok, confidence, detail }; grants only
-    when the best uniform prompt ≥ 0.60 with a 0.20 margin over the best
-    plain-clothes prompt AND the torso is neutral grey, else NO_UNIFORM /
+  → Torso crop under the face (top-anchored, so the collar survives) → zero-shot
+    grey-polo vs plain-clothes, then colour and collar guards on the same pixels
+    → { ok, confidence, detail }; grants only when the best uniform prompt
+    ≥ 0.70 with a 0.25 margin over the best plain-clothes prompt, the uniform
+    prompts broadly agree, the middle of the torso is grey rather than white,
+    black or coloured, AND a dark collar/placket is visible; else NO_UNIFORM /
     WRONG_UNIFORM (a uniform-shaped garment in the wrong colour)
 
-garmentColorStats(pixels, startIndex?): GarmentColorStats
-  → Share of the sampled torso that is near-grey (low saturation, lit enough),
-    mean saturation and mean luma — shade-tolerant, so every legit grey passes
+garmentColorStats(pixels, startIndex?, layout?): GarmentColorStats
+  → Grey share, mean saturation, mean luma and dark-trim share of the sampled
+    torso. `layout` cuts the sample to a box, so only the middle of the crop
+    (the garment) is judged, never the wall behind it. Shade-tolerant: both
+    greys pass; white, cream, black and every colour fail
+
+analyseTorsoCrop(pixels, size?): GarmentColorStats
+  → Body sample (centre box) for colour plus collar sample (top box) for the
+    black trim, judged against the body's own brightness so dim light cannot
+    turn a shadow into a collar
 
 evaluateUniformDecision({ probs, positiveIdx, color }): UniformDecision
-  → Pure rule: best single uniform prompt vs best negative, then the colour
-    guard; returns reason "pass" | "garment" | "colour"
+  → Pure rule: best single uniform prompt vs best negative, the positive
+    prompts' mean (do they agree?), then colour and dark-trim guards; returns
+    reason "pass" | "garment" | "colour" plus bestNegative / meanPositive
 
 torsoRegion(faceBbox, video): Bbox
   → Torso crop under the detected face

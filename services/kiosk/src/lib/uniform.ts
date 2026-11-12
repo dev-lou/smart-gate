@@ -24,27 +24,33 @@ import * as ort from "onnxruntime-web";
  * outright and the gate granted. The prescribed uniform is a light grey polo
  * (black collar, no logo), and grey shades vary a little between uniforms.
  *
- * So the check is now two independent questions, and BOTH must say yes:
+ * So the check is now four questions, and every one of them must say yes:
  *
- *   1. Is this a collared uniform-style polo rather than a tee / hoodie /
- *      jacket / dress shirt?  → CLIP, with colour words in the prompts and
- *      coloured-polo prompts as explicit negatives.
- *   2. Is the garment neutral grey rather than some saturated colour?
- *      → pixel statistics, which cannot be talked into a wrong answer by a
- *      prompt, however the model was trained.
+ *   1. Does this look like a collared school polo rather than a tee / hoodie /
+ *      jacket / dress shirt?  → CLIP, with colour and garment words in the
+ *      prompts and plain-clothes prompts as explicit negatives.
+ *   2. Do the uniform prompts broadly agree?  → one lucky phrase is not a read.
+ *   3. Is the garment grey — not white, cream, black or any colour?
+ *      → pixel statistics, which no prompt can talk into a wrong answer.
+ *   4. Is there a dark collar / placket?  → a plain grey tee has none, and it is
+ *      the one thing that separates the uniform from a grey shirt, which CLIP
+ *      scores almost identically.
  *
- * The split is deliberate: CLIP is poor at exact shades but knows garment
- * types; saturation maths knows colour exactly but is blind to garment type
- * (a grey hoodie and a black jacket are neutral too, which is why question 1
- * still has to pass on its own).
+ * ─── THE BACKGROUND LESSON ──────────────────────────────────
+ * Earlier versions judged a full-width band of the torso crop, so a grey wall
+ * behind a navy polo supplied most of the "grey" pixels: every colour passed.
+ * The samples are now cut to the middle of the crop, where the garment is
+ * whatever the student is wearing — the colour guard judges the shirt, not the
+ * room behind it.
  *
  * Pipeline:
  * 1. Cut the torso band under the face (torsoRegion)
- * 2. Cover-resize it to 224x224 and normalize with CLIP's constants
+ * 2. Cover-resize it to 224x224 (top-anchored, so the collar survives) and
+ *    normalize with CLIP's constants
  * 3. Run the CLIP vision encoder (ONNX, ~89 MB, cached by the service worker)
  * 4. Compare the image embedding to the precomputed prompt embeddings
- * 5. Grant only when the best uniform prompt wins clearly over every negative
- *    one AND the torso is neutral grey
+ * 5. Grant only when the uniform prompts win and agree, the middle of the
+ *    torso is grey, and a dark collar/placket is visible there
  *
  * The prompt embeddings are precomputed (uniform_prompts.json) so the tablet
  * only ever downloads the vision encoder — no tokenizer, no text encoder.
@@ -77,39 +83,69 @@ const LOGIT_SCALE = 100;
  *
  * This used to be the sum of every positive prompt's probability, which let two
  * lukewarm prompts (0.32 + 0.32) outvote six negatives sitting at 0.06 each.
- * One prompt has to mean it now.
+ * One prompt has to mean it now — and mean it clearly, because CLIP scores a
+ * plain grey t-shirt high on "a grey school uniform polo shirt".
  */
-export const MIN_UNIFORM_PROBABILITY = 0.6;
+export const MIN_UNIFORM_PROBABILITY = 0.7;
 
 /** How far ahead of the best negative prompt the uniform prompt must be. */
-export const MIN_UNIFORM_MARGIN = 0.2;
+export const MIN_UNIFORM_MARGIN = 0.25;
 
 /**
- * Colour guard: a pixel counts as "neutral" below this HSV saturation.
+ * The uniform prompts must broadly agree, not just have one lucky winner.
+ * Mean probability across the positive prompts; a single phrase carrying the
+ * whole read (0.70 with 0.01 behind it) is a coincidental match, not a uniform.
+ */
+export const MIN_POSITIVE_AGREEMENT = 0.3;
+
+/**
+ * Colour guard: a pixel counts as grey below this HSV saturation.
  *
- * Generous on purpose — grey fabric under warm indoor light picks up a colour
- * cast, and the uniform itself is sold in a lighter and a darker grey. Real
- * coloured shirts sit far above it (yellow ≈ 0.8–1.0), so the gap is wide.
+ * Generous enough for the warm cast indoor lighting puts on grey fabric (the
+ * uniform itself is sold in a lighter and a darker grey), and far below any
+ * real colour: yellow ≈ 0.8–1.0, navy ≈ 0.8.
  */
-export const NEUTRAL_MAX_SATURATION = 0.35;
-
-/** Share of the sampled torso that must be neutral for the guard to pass. */
-export const NEUTRAL_MIN_FRACTION = 0.55;
+export const NEUTRAL_MAX_SATURATION = 0.25;
 
 /**
- * Pixels darker than this are not judged at all: an unlit corner or the black
- * collar reads as low saturation for the wrong reason and says nothing about
- * whether the SHIRT is grey.
+ * The band a grey garment sits in. Above it is white / cream / an overexposed
+ * white polo; below it is black or charcoal. Between them are both shades of the
+ * prescribed uniform.
  */
-const MIN_NEUTRAL_LUMA = 0.08;
+export const GREY_MIN_LUMA = 0.3;
+export const GREY_MAX_LUMA = 0.9;
+
+/** Share of the sampled torso that must be grey for the guard to pass. */
+export const NEUTRAL_MIN_FRACTION = 0.75;
 
 /**
- * The colour guard samples the lower part of the crop. The band starts under
- * the chin, so its top rows can still catch neck and jaw (skin is saturated
- * orange, which would count against a real uniform); the chest and stomach
- * below it are where the fabric actually is.
+ * Share of the collar band that must be near-black for the trim to count.
+ * The uniform's black collar, placket and buttons are far above this; a plain
+ * t-shirt has nothing dark on it at all (shadows under the chin sit in the band
+ * above the sample and do not reach it).
  */
-const COLOUR_SAMPLE_TOP = 0.4;
+export const MIN_DARK_TRIM_FRACTION = 0.012;
+
+/** Absolute and relative darkness of the trim, against the body it sits on. */
+const TRIM_MAX_LUMA = 0.32;
+const TRIM_MAX_LUMA_RATIO = 0.6;
+
+/**
+ * Where the garment is sampled inside the 224x224 crop, as fractions of it.
+ *
+ * Centre only: the sides of the crop are background (a wall, a door, the floor),
+ * and counting them was how every colour used to pass. The body box sits over
+ * the chest and stomach; the collar box over the neckline and placket.
+ */
+export const BODY_SAMPLE_BOX = { x0: 0.26, y0: 0.34, x1: 0.74, y1: 0.86 };
+export const COLLAR_SAMPLE_BOX = { x0: 0.28, y0: 0.04, x1: 0.72, y1: 0.36 };
+
+export interface SampleBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 
 // ─── State ──────────────────────────────────────────────────
 
@@ -224,73 +260,176 @@ export function qrFallbackFaceBbox(): [number, number, number, number] {
 // ─── Colour Guard ───────────────────────────────────────────
 
 export interface GarmentColorStats {
-  /** Share of judged pixels that are near-grey (low saturation, lit enough). */
+  /** Share of judged pixels inside the grey band (low saturation, mid luma). */
   neutralFraction: number;
   /** Mean HSV saturation over every judged pixel. */
   meanSaturation: number;
   /** Mean luminance (0–1, Rec. 601 weights) over every judged pixel. */
   meanLuma: number;
+  /** Share of the collar band that is near-black: the collar and placket. */
+  darkTrimFraction: number;
 }
 
 const EMPTY_COLOR_STATS: GarmentColorStats = {
   neutralFraction: 0,
   meanSaturation: 0,
   meanLuma: 0,
+  darkTrimFraction: 0,
 };
+
+/** RGBA buffer layout, so a sample can be cut to the middle of the crop. */
+export interface SampleLayout {
+  width: number;
+  height: number;
+  box?: SampleBox;
+}
 
 /**
  * Measure how grey the garment is.
  *
- * Deliberately tolerant of the SHADE: a lighter and a darker grey both read as
- * low saturation, which is the only property every version of the prescribed
- * uniform shares. A coloured shirt cannot pass however bright or dark it is,
- * because colour is saturation, not lightness. Pixels too dark to judge (black
- * collar, shadow) are skipped rather than counted as fabric.
+ * Deliberately tolerant of the SHADE: a lighter and a darker grey both sit in
+ * the band, which is the only property every version of the prescribed uniform
+ * shares. White, cream, black and every colour fall outside it — colour is
+ * saturation, and white/black are the ends of lightness.
  *
  * @param pixels RGBA bytes (canvas `ImageData.data`).
  * @param startIndex Index of the first RGBA byte to judge (default: 0).
+ * @param layout When given, only pixels inside `box` are judged. Without it the
+ *   whole buffer from `startIndex` is judged, which is what the unit tests do.
  */
-export function garmentColorStats(pixels: ArrayLike<number>, startIndex = 0): GarmentColorStats {
-  let neutral = 0;
-  let judged = 0;
-  let saturationSum = 0;
-  let lumaSum = 0;
+export function garmentColorStats(
+  pixels: ArrayLike<number>,
+  startIndex = 0,
+  layout?: SampleLayout,
+): GarmentColorStats {
+  const counts = sample(pixels, startIndex, layout);
+  if (counts.judged === 0) return { ...EMPTY_COLOR_STATS };
 
-  for (let i = Math.max(0, startIndex); i + 3 < pixels.length; i += 4) {
+  return {
+    neutralFraction: counts.neutral / counts.judged,
+    meanSaturation: counts.saturation / counts.judged,
+    meanLuma: counts.luma / counts.judged,
+    darkTrimFraction: counts.dark / counts.judged,
+  };
+}
+
+/** Raw pixel tallies behind GarmentColorStats. */
+function sample(pixels: ArrayLike<number>, startIndex: number, layout?: SampleLayout) {
+  let neutral = 0;
+  let dark = 0;
+  let judged = 0;
+  let saturation = 0;
+  let luma = 0;
+
+  const start = Math.max(0, startIndex);
+  const { width, height, box } = layout ?? { width: 0, height: 0, box: undefined };
+
+  for (let i = start; i + 3 < pixels.length; i += 4) {
+    if (box && width > 0 && height > 0) {
+      const pixel = (i - start) / 4;
+      const row = Math.floor(pixel / width);
+      if (row >= height) break;
+      const fx = ((pixel % width) + 0.5) / width;
+      const fy = (row + 0.5) / height;
+      if (fx < box.x0 || fx > box.x1 || fy < box.y0 || fy > box.y1) continue;
+    }
+
     const r = pixels[i] / 255;
     const g = pixels[i + 1] / 255;
     const b = pixels[i + 2] / 255;
     const max = Math.max(r, g, b);
     const min = Math.min(r, g, b);
-    const saturation = max > 0 ? (max - min) / max : 0;
-    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const pixelSaturation = max > 0 ? (max - min) / max : 0;
+    const pixelLuma = 0.299 * r + 0.587 * g + 0.114 * b;
 
-    saturationSum += saturation;
-    lumaSum += luma;
+    saturation += pixelSaturation;
+    luma += pixelLuma;
     judged += 1;
-    if (saturation <= NEUTRAL_MAX_SATURATION && luma >= MIN_NEUTRAL_LUMA) neutral += 1;
+    if (isGrey(pixelSaturation, pixelLuma)) neutral += 1;
+    if (pixelLuma <= TRIM_MAX_LUMA) dark += 1;
   }
 
-  if (judged === 0) return { ...EMPTY_COLOR_STATS };
-
-  return {
-    neutralFraction: neutral / judged,
-    meanSaturation: saturationSum / judged,
-    meanLuma: lumaSum / judged,
-  };
+  return { neutral, dark, judged, saturation, luma };
 }
 
-/** True when the garment reads as neutral grey rather than a colour. */
+/** Is this pixel a grey garment pixel (rather than colour, white or black)? */
+function isGrey(saturation: number, luma: number): boolean {
+  return saturation <= NEUTRAL_MAX_SATURATION && luma >= GREY_MIN_LUMA && luma <= GREY_MAX_LUMA;
+}
+
+/** True when the torso reads as neutral grey rather than a colour. */
 export function isNeutralGarment(stats: GarmentColorStats): boolean {
-  return stats.neutralFraction >= NEUTRAL_MIN_FRACTION;
+  return (
+    stats.neutralFraction >= NEUTRAL_MIN_FRACTION &&
+    stats.meanSaturation <= NEUTRAL_MAX_SATURATION &&
+    stats.meanLuma >= GREY_MIN_LUMA &&
+    stats.meanLuma <= GREY_MAX_LUMA
+  );
+}
+
+/** True when a dark collar / placket is visible on the garment. */
+export function hasDarkTrim(stats: GarmentColorStats): boolean {
+  return stats.darkTrimFraction >= MIN_DARK_TRIM_FRACTION;
+}
+
+/**
+ * Measure the 224x224 CLIP crop end to end: the body sample decides colour,
+ * the collar sample decides whether there is a dark trim. The trim is judged
+ * against the body's own brightness so a dim room does not turn a shadowed
+ * grey tee into "has a collar".
+ */
+export function analyseTorsoCrop(pixels: ArrayLike<number>, size?: number): GarmentColorStats {
+  // Infer the side of the square crop when the caller does not state it: the
+  // buffer length is the only thing that says where a row ends, and guessing
+  // 224 for a smaller buffer silently samples the wrong pixels.
+  const side = size ?? (Math.round(Math.sqrt(pixels.length / 4)) || CLIP_SIZE);
+  const body = garmentColorStats(pixels, 0, {
+    width: side,
+    height: side,
+    box: BODY_SAMPLE_BOX,
+  });
+
+  const trimLimit = Math.max(0.02, Math.min(TRIM_MAX_LUMA, body.meanLuma * TRIM_MAX_LUMA_RATIO));
+  const collar = sample(pixels, 0, { width: side, height: side, box: COLLAR_SAMPLE_BOX });
+
+  let dark = 0;
+  let judged = 0;
+  const start = 0;
+  for (let i = start; i + 3 < pixels.length; i += 4) {
+    const pixel = (i - start) / 4;
+    const row = Math.floor(pixel / side);
+    if (row >= side) break;
+    const fx = ((pixel % side) + 0.5) / side;
+    const fy = (row + 0.5) / side;
+    if (
+      fx < COLLAR_SAMPLE_BOX.x0 ||
+      fx > COLLAR_SAMPLE_BOX.x1 ||
+      fy < COLLAR_SAMPLE_BOX.y0 ||
+      fy > COLLAR_SAMPLE_BOX.y1
+    ) {
+      continue;
+    }
+    const r = pixels[i] / 255;
+    const g = pixels[i + 1] / 255;
+    const b = pixels[i + 2] / 255;
+    const pixelLuma = 0.299 * r + 0.587 * g + 0.114 * b;
+    judged += 1;
+    if (pixelLuma <= trimLimit) dark += 1;
+  }
+
+  return {
+    ...body,
+    darkTrimFraction: judged > 0 ? dark / judged : collar.dark / Math.max(1, collar.judged),
+  };
 }
 
 // ─── Decision Rule ──────────────────────────────────────────
 
 /**
  * Why a read was refused, so the caller can word the denial and the log code:
- * - `pass`    uniform prompt won and the garment is neutral grey
- * - `garment` what is on the torso is not a uniform polo at all
+ * - `pass`    uniform prompts won and agreed, grey body, dark collar
+ * - `garment` what is on the torso is not the uniform polo (or the prompts
+ *             did not agree)
  * - `colour`  it is a collared polo, but not the grey one
  */
 export type UniformFailureReason = "pass" | "garment" | "colour";
@@ -299,16 +438,22 @@ export interface UniformDecision {
   ok: boolean;
   /** Probability of the strongest uniform prompt (not a sum). */
   confidence: number;
+  /** Probability of the strongest plain-clothes prompt. */
+  bestNegative: number;
+  /** Mean probability across the uniform prompts. */
+  meanPositive: number;
   reason: UniformFailureReason;
 }
 
 /**
- * Combine the CLIP vote with the colour guard.
+ * Combine the CLIP vote with the colour guard and the collar check.
  *
  * The prompt vote is "best uniform prompt vs best plain-clothes prompt", not a
  * sum: two prompts that each half-fit a garment must not add up to a pass. The
- * colour guard then has the final say on shade, because CLIP's opinion of
- * "light grey" is far weaker than a saturation count.
+ * prompts must also broadly agree, which refuses the one-coincidental-phrase
+ * read a plain grey tee produces. The colour guard then has the final say on
+ * shade and the collar check on whether there is a uniform garment at all —
+ * CLIP's opinion of "light grey" is far weaker than a pixel count.
  *
  * `probs` are the softmax probabilities aligned with the prompt list, and
  * `positiveIdx` marks the uniform prompts.
@@ -320,29 +465,36 @@ export function evaluateUniformDecision(args: {
 }): UniformDecision {
   const { probs, positiveIdx: positives, color } = args;
 
+  const judged = positives.filter((i) => i >= 0 && i < probs.length);
   let bestPositive = 0;
-  let bestPositiveIdx = -1;
-  for (const i of positives) {
-    if (i < 0 || i >= probs.length) continue;
-    if (probs[i] > bestPositive) {
-      bestPositive = probs[i];
-      bestPositiveIdx = i;
-    }
+  let sumPositive = 0;
+  for (const i of judged) {
+    if (probs[i] > bestPositive) bestPositive = probs[i];
+    sumPositive += probs[i];
   }
+  const meanPositive = judged.length > 0 ? sumPositive / judged.length : 0;
 
   let bestNegative = 0;
   for (let i = 0; i < probs.length; i++) {
-    if (positives.includes(i) || i === bestPositiveIdx) continue;
+    if (judged.includes(i)) continue;
     if (probs[i] > bestNegative) bestNegative = probs[i];
   }
 
+  const scores = { confidence: bestPositive, bestNegative, meanPositive };
+
   if (bestPositive < MIN_UNIFORM_PROBABILITY || bestPositive - bestNegative < MIN_UNIFORM_MARGIN) {
-    return { ok: false, confidence: bestPositive, reason: "garment" };
+    return { ...scores, ok: false, reason: "garment" };
+  }
+  if (meanPositive < MIN_POSITIVE_AGREEMENT) {
+    return { ...scores, ok: false, reason: "garment" };
   }
   if (!isNeutralGarment(color)) {
-    return { ok: false, confidence: bestPositive, reason: "colour" };
+    return { ...scores, ok: false, reason: "colour" };
   }
-  return { ok: true, confidence: bestPositive, reason: "pass" };
+  if (!hasDarkTrim(color)) {
+    return { ...scores, ok: false, reason: "garment" };
+  }
+  return { ...scores, ok: true, reason: "pass" };
 }
 
 // ─── Preprocessing ──────────────────────────────────────────
@@ -362,11 +514,16 @@ function torsoToClipInput(
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("no 2d context");
 
-  // Cover: scale so the band fills the square, then centre-crop the overhang.
+  // Cover: scale so the band fills the square, then crop the overhang.
   // Stretching would change the garment's proportions and cost accuracy.
   const scale = Math.max(CLIP_SIZE / region.width, CLIP_SIZE / region.height);
   const dw = region.width * scale;
   const dh = region.height * scale;
+
+  // Anchor to the TOP when the band is taller than the square. Centring it used
+  // to cut away the collar and keep the stomach — the one part of the uniform
+  // that carries no information.
+  const dy = dh >= CLIP_SIZE ? 0 : (CLIP_SIZE - dh) / 2;
   ctx.drawImage(
     video,
     region.x,
@@ -374,7 +531,7 @@ function torsoToClipInput(
     region.width,
     region.height,
     (CLIP_SIZE - dw) / 2,
-    (CLIP_SIZE - dh) / 2,
+    dy,
     dw,
     dh,
   );
@@ -389,9 +546,9 @@ function torsoToClipInput(
     out[2 * pixels + i] = (data[o + 2] / 255 - CLIP_MEAN[2]) / CLIP_STD[2];
   }
 
-  // Colour guard on the chest/stomach rows only — see COLOUR_SAMPLE_TOP.
-  const colourStartRow = Math.floor(CLIP_SIZE * COLOUR_SAMPLE_TOP);
-  const color = garmentColorStats(data, colourStartRow * CLIP_SIZE * 4);
+  // Colour + collar guard on the middle of the garment only — see
+  // BODY_SAMPLE_BOX / COLLAR_SAMPLE_BOX and the background lesson above.
+  const color = analyseTorsoCrop(data);
 
   return { input: out, color };
 }
@@ -456,11 +613,26 @@ export async function checkUniform(
     const probs = exps.map((e) => e / total);
 
     // Best uniform prompt vs the strongest plain-clothes prompt, then the
-    // colour guard. The garment the negatives landed on is NOT reported:
-    // naming it ("reads as a hoodie") told the student what the model guessed
-    // they wore, which is not the terminal's business and reads as an accusation.
+    // colour and collar guards. The garment the negatives landed on is NOT
+    // reported: naming it ("reads as a hoodie") told the student what the model
+    // guessed they wore, which is not the terminal's business.
     const decision = evaluateUniformDecision({ probs, positiveIdx, color });
     const detail = decision.reason === "pass" ? DETAIL_PASS : DETAIL_NOT_IN_UNIFORM;
+
+    // The numbers behind the verdict, for tuning on the tablet. Console only:
+    // nothing here may reach the screen or the student.
+    if (process.env.NODE_ENV !== "production") {
+      console.debug("[Uniform] read", {
+        bestPositive: decision.confidence.toFixed(3),
+        bestNegative: decision.bestNegative.toFixed(3),
+        meanPositive: decision.meanPositive.toFixed(3),
+        greyFraction: color.neutralFraction.toFixed(3),
+        saturation: color.meanSaturation.toFixed(3),
+        luma: color.meanLuma.toFixed(3),
+        darkTrim: color.darkTrimFraction.toFixed(3),
+        reason: decision.reason,
+      });
+    }
 
     return {
       ok: decision.ok,

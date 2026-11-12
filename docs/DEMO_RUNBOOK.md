@@ -45,13 +45,14 @@ One page. Follow this order and the live demo cannot fail.
 | 7 | Reconnect network → sync panel | Queued logs from airplane mode sync now |
 | 8 | Dashboard → Access Logs | Rows show who, when, and **why** — permission and denial both explained |
 | 9 | Hold up a printed school-ID QR instead of a face | Name appears at once (before any uniform read) — **Next** checks the uniform — **Open Gate** opens it, logged method `qr` |
+| 10 | Student B steps up in a plain tee | **Denied** — "not in uniform", `NO_UNIFORM` — they fix the collar and you press **Retake uniform**: the face stays verified and only the dress check runs again → **Open Gate** grants |
 
 ## 🗣️ What to say (30-second script)
 
 > "This is a smart gate kiosk. Everything runs in the browser — face detection
 > and ArcFace recognition at 512 dimensions, a confirmation step that needs five
 > matching reads before it will trust a face, a uniform check that grants only
-> on the grey polo (a collared shirt in any other colour is refused), and a
+> on the grey polo (a white, coloured or plain tee is refused), and a
 > policy layer for guest passes and lockdown. It's offline-first: the models and student data live on
 > the tablet, and decisions queue locally and sync to Supabase when a connection
 > returns. The ESP32 moves the arm over its own hotspot, and the kiosk waits for

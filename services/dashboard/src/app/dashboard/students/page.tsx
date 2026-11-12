@@ -283,8 +283,10 @@ export default function StudentsPage() {
     setGuestsLoading(false);
   }, [pushToast]);
 
+  // Loaded on mount as well as on tab switch: the tab label shows
+  // `guests.length`, and a count nobody has fetched can only ever read 0.
   useEffect(() => {
-    if (personTab === "guests") void loadGuests();
+    void loadGuests();
   }, [personTab, loadGuests]);
 
   function openGuestModal() {

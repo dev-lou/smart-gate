@@ -103,11 +103,11 @@ Every 3rd video frame
 └────────────────────────┬─────────────────────────────────┘
                          ▼
 ┌──────────────────────────────────────────────────────────┐
-│ 6. UNIFORM CHECK (CLIP zero-shot + colour guard)          │
-│    Torso crop → best uniform prompt ≥ 0.60, +0.20 over    │
-│    the best plain-clothes prompt, AND a neutral-grey      │
-│    torso (saturation) — both must pass                    │
-│    Otherwise deny: NO_UNIFORM / WRONG_UNIFORM             │
+│ 6. UNIFORM CHECK (CLIP zero-shot + guards)               │
+│    Torso crop → prompts agree (best ≥ 0.70,              │
+│    +0.25 over plain clothes) + grey centre of            │
+│    the torso + dark collar; else deny:                   │
+│    NO_UNIFORM / WRONG_UNIFORM                            │
 └────────────────────────┬─────────────────────────────────┘
                          ▼
 ┌──────────────────────────────────────────────────────────┐

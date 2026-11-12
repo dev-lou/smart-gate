@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  analyseTorsoCrop,
   evaluateUniformDecision,
   garmentColorStats,
+  hasDarkTrim,
   isNeutralGarment,
   NEUTRAL_MIN_FRACTION,
   type GarmentColorStats,
@@ -23,10 +25,19 @@ function solid(r: number, g: number, b: number, count: number): Uint8ClampedArra
   return out;
 }
 
-const GREY: GarmentColorStats = { neutralFraction: 1, meanSaturation: 0, meanLuma: 0.5 };
+/** The prescribed uniform: grey body plus the black collar/placket. */
+const GREY: GarmentColorStats = {
+  neutralFraction: 1,
+  meanSaturation: 0,
+  meanLuma: 0.5,
+  darkTrimFraction: 0.05,
+};
+
+/** A plain grey t-shirt: right colour, right lightness, no black collar. */
+const GREY_TEE: GarmentColorStats = { ...GREY, darkTrimFraction: 0 };
 
 // The prescribed uniform is a light grey polo and the grey varies between
-// uniforms, so the guard must key on "no colour", never on one shade.
+// uniforms, so the guard must key on "grey", never on one shade.
 describe("garmentColorStats", () => {
   it("accepts the light grey polo", () => {
     const stats = garmentColorStats(solid(200, 202, 205, 64));
@@ -64,6 +75,25 @@ describe("garmentColorStats", () => {
     }
   });
 
+  it("rejects a white or cream polo — the other reported false accept", () => {
+    // Low saturation, but far too bright to be the grey polo.
+    for (const colour of [
+      [252, 252, 250],
+      [245, 240, 226],
+      [235, 232, 220],
+    ]) {
+      const stats = garmentColorStats(solid(colour[0], colour[1], colour[2], 32));
+      expect(stats.neutralFraction).toBe(0);
+      expect(isNeutralGarment(stats)).toBe(false);
+    }
+  });
+
+  it("rejects a black tee — dark is not grey either", () => {
+    const stats = garmentColorStats(solid(18, 18, 20, 32));
+    expect(stats.neutralFraction).toBe(0);
+    expect(isNeutralGarment(stats)).toBe(false);
+  });
+
   it("skips pixels too dark to judge instead of counting them as fabric", () => {
     const stats = garmentColorStats(solid(0, 0, 0, 16));
     expect(stats.neutralFraction).toBe(0);
@@ -96,6 +126,60 @@ describe("garmentColorStats", () => {
     ]);
     const stats = garmentColorStats(pixels, 2 * 4);
     expect(stats.neutralFraction).toBeCloseTo(1, 5);
+  });
+
+  it("ignores a grey wall outside the sampled middle of the crop", () => {
+    // 8x8 crop: a navy polo in the centre, a grey wall all around it.
+    const size = 8;
+    const pixels = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const centre = x >= 2 && x <= 5 && y >= 2 && y <= 5;
+        const [r, g, b] = centre ? [20, 40, 110] : [200, 200, 200];
+        pixels.set([r, g, b, 255], (y * size + x) * 4);
+      }
+    }
+
+    const guarded = garmentColorStats(pixels, 0, {
+      width: size,
+      height: size,
+      box: { x0: 0.25, y0: 0.25, x1: 0.75, y1: 0.75 },
+    });
+    expect(guarded.neutralFraction).toBe(0);
+    expect(isNeutralGarment(guarded)).toBe(false);
+
+    // Without the centre box the same frame is mostly wall — which is how a
+    // navy polo (and every other colour) used to be granted.
+    const unguarded = garmentColorStats(pixels);
+    expect(unguarded.neutralFraction).toBeGreaterThanOrEqual(NEUTRAL_MIN_FRACTION);
+    expect(isNeutralGarment(unguarded)).toBe(true);
+  });
+});
+
+// A 32x32 stand-in for the CLIP crop: grey body, optionally a black collar.
+function torsoCrop(withCollar: boolean, size = 32): Uint8ClampedArray {
+  const pixels = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const black = withCollar && y >= 2 && y <= 5 && x >= 9 && x <= 22;
+      const [r, g, b] = black ? [12, 12, 12] : [198, 200, 203];
+      pixels.set([r, g, b, 255], (y * size + x) * 4);
+    }
+  }
+  return pixels;
+}
+
+describe("analyseTorsoCrop", () => {
+  it("finds the black collar on the uniform", () => {
+    const stats = analyseTorsoCrop(torsoCrop(true));
+    expect(isNeutralGarment(stats)).toBe(true);
+    expect(hasDarkTrim(stats)).toBe(true);
+  });
+
+  it("finds no collar on a plain grey t-shirt", () => {
+    const stats = analyseTorsoCrop(torsoCrop(false));
+    expect(isNeutralGarment(stats)).toBe(true);
+    expect(hasDarkTrim(stats)).toBe(false);
   });
 });
 
@@ -171,11 +255,57 @@ describe("evaluateUniformDecision", () => {
     expect(decision.confidence).toBeGreaterThan(0.6);
   });
 
+  it("refuses a confident white polo in the same way", () => {
+    const decision = evaluateUniformDecision({
+      probs: probs(0.9, 0.02, 0.005),
+      positiveIdx: POSITIVE_IDX,
+      color: garmentColorStats(solid(250, 250, 248, 64)),
+    });
+    expect(decision.ok).toBe(false);
+    expect(decision.reason).toBe("colour");
+  });
+
+  it("refuses a grey t-shirt: right colour, but no black collar", () => {
+    // The gap the earlier version left open. CLIP scores a plain grey tee high
+    // on "a grey school uniform polo shirt", so the collar has the final say.
+    const decision = evaluateUniformDecision({
+      probs: probs(0.88, 0.05, 0.005),
+      positiveIdx: POSITIVE_IDX,
+      color: GREY_TEE,
+    });
+    expect(decision.ok).toBe(false);
+    expect(decision.reason).toBe("garment");
+  });
+
+  it("refuses when only one prompt carries the whole read", () => {
+    // 0.75 with 0.02 behind it is a coincidental phrase match, not a uniform:
+    // the positives have to agree with each other, not just peak.
+    const decision = evaluateUniformDecision({
+      probs: [0.75, 0.02, 0.01, 0.0733, 0.0733, 0.0734],
+      positiveIdx: [0, 1, 2],
+      color: GREY,
+    });
+    expect(decision.confidence).toBeCloseTo(0.75, 5);
+    expect(decision.meanPositive).toBeLessThan(0.3);
+    expect(decision.ok).toBe(false);
+    expect(decision.reason).toBe("garment");
+  });
+
+  it("passes when the prompts agree and the collar is there", () => {
+    const decision = evaluateUniformDecision({
+      probs: [0.8, 0.1, 0.05, 0.0167, 0.0167, 0.0166],
+      positiveIdx: [0, 1, 2],
+      color: GREY,
+    });
+    expect(decision.meanPositive).toBeGreaterThan(0.3);
+    expect(decision.reason).toBe("pass");
+  });
+
   it("reports a garment failure before a colour failure", () => {
     const decision = evaluateUniformDecision({
       probs: [0.35, 0.05, 0.5, 0.05, 0.05],
       positiveIdx: POSITIVE_IDX,
-      color: { neutralFraction: 0, meanSaturation: 1, meanLuma: 0.6 },
+      color: { neutralFraction: 0, meanSaturation: 1, meanLuma: 0.6, darkTrimFraction: 0 },
     });
     expect(decision.reason).toBe("garment");
   });
@@ -212,5 +342,6 @@ describe("uniform_prompts.json", () => {
       .map((p) => p.toLowerCase());
     expect(negatives.some((p) => p.includes("yellow"))).toBe(true);
     expect(negatives.some((p) => p.includes("white polo"))).toBe(true);
+    expect(negatives.some((p) => p.includes("t-shirt"))).toBe(true);
   });
 });

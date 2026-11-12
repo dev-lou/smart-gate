@@ -117,6 +117,8 @@ import {
   UserCheck,
   ArrowRight,
   Cpu,
+  QrCode,
+  Shirt,
 } from "lucide-react";
 import {
   unlockAudio,
@@ -126,6 +128,13 @@ import {
   setVoiceSchool,
   shouldPlayBeep,
 } from "@/lib/voice";
+
+/**
+ * Pause before a uniform-only retake reads again. The student has just been
+ * told to fix the shirt, and the frames right after the press are still the
+ * old pose.
+ */
+const UNIFORM_RETAKE_MS = 900;
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -440,6 +449,10 @@ export default function KioskPage() {
   const streamRef = useRef<MediaStream | null>(null);
   const animFrameRef = useRef<number>(0);
   const [kioskState, setKioskState] = useState<KioskState>("init");
+  /** Reason code of the last denial. A shirt can only be retaken when the
+   *  refusal was the shirt: lockdown and an expired guest pass land on the same
+   *  screen and are not fixed by straightening a collar. */
+  const [denyCode, setDenyCode] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState("Starting up...");
   const [enrolledCount, setEnrolledCount] = useState(0);
   // Sync downloads a profile for every active student, but a profile only gets a
@@ -1503,7 +1516,47 @@ export default function KioskPage() {
     setStatusMessage("Ready — look at the oval or show your school ID");
     setScanStep("searching");
     setHoldNotice(null);
+    setDenyCode(null);
     setFlow("identify");
+  }
+
+  /** Lockdown beats every other judgement, including a uniform retake. */
+  function denyLockdown(lockedId: LockedIdentity) {
+    denyLocked(
+      lockedId,
+      "LOCKDOWN_ACTIVE",
+      settingsRef.current.lockdownReason
+        ? `Campus lockdown — ${settingsRef.current.lockdownReason}`
+        : "Campus lockdown — see guard",
+    );
+  }
+
+  /**
+   * Retake the UNIFORM only. The face is already confirmed and still on the
+   * card, so a student refused for the shirt should not have to be recognised
+   * all over again to fix it — sending them back to Step 1 was the slow way to
+   * retry a collar. The identity stays locked; only the dress check runs again.
+   */
+  function handleRetakeUniform() {
+    const lockedId = lockedRef.current;
+    const uniformDeny = denyCode === "NO_UNIFORM" || denyCode === "WRONG_UNIFORM";
+    if (!lockedId || !uniformDeny || flowStepRef.current !== "uniformFail") return;
+    // Lockdown can be switched on while the card is still up; a dress retake
+    // must never be a way around it.
+    if (settingsRef.current.lockdownMode) {
+      denyLockdown(lockedId);
+      return;
+    }
+    setHoldNotice(null);
+    setKioskState("scanning");
+    setSlotPhaseAt(0, "confirmed");
+    setStatusMessage("Reading uniform — hold still");
+    setScanStep("verify");
+    setFlow("checkingUniform");
+    setTimeout(() => {
+      if (flowStepRef.current !== "checkingUniform") return;
+      void runLockedUniformCheck(lockedId);
+    }, UNIFORM_RETAKE_MS);
   }
 
   /**
@@ -1513,6 +1566,7 @@ export default function KioskPage() {
    */
   function denyLocked(lockedId: LockedIdentity, code: string, detail: string) {
     lastDecisionByPersonRef.current.set(lockedId.id, { at: Date.now(), granted: false });
+    setDenyCode(code);
     const isUniformCode = code === "WRONG_UNIFORM" || code === "NO_UNIFORM";
     setKioskState("denied");
     playCue("deny");
@@ -1573,6 +1627,7 @@ export default function KioskPage() {
       playCue("grant");
     }
     setFlow("uniformPass");
+    setDenyCode(null);
   }
 
   /**
@@ -1587,13 +1642,7 @@ export default function KioskPage() {
     setStatusMessage("Checking — hold still");
     setScanStep("verify");
     if (settingsRef.current.lockdownMode) {
-      denyLocked(
-        lockedId,
-        "LOCKDOWN_ACTIVE",
-        settingsRef.current.lockdownReason
-          ? `Campus lockdown — ${settingsRef.current.lockdownReason}`
-          : "Campus lockdown — see guard",
-      );
+      denyLockdown(lockedId);
       return;
     }
     if (lockedId.isGuest) {
@@ -1614,6 +1663,16 @@ export default function KioskPage() {
       }
       return;
     }
+    await runLockedUniformCheck(lockedId);
+  }
+
+  /**
+   * The dress check for a locked identity: read the torso under the face, then
+   * pass or deny with the name still attached. Shared by "Next: uniform" and by
+   * the uniform-only Retake, so a second attempt is judged by exactly the same
+   * rule as the first — a retry is never more lenient.
+   */
+  async function runLockedUniformCheck(lockedId: LockedIdentity) {
     // Settings → Require Uniform OFF: the dashboard promises "grant on face
     // match alone", and until now the kiosk loaded the setting but never read
     // it, so the switch changed nothing on screen. Honour it here — the one
@@ -3007,39 +3066,53 @@ export default function KioskPage() {
               </p>
             </div>
 
-            {/* 3 Prominent Feature Cards */}
-            <div className="grid grid-cols-3 gap-1.5 sm:gap-6 w-full max-w-3xl">
+            {/* Feature Cards — every check the gate actually runs, in the order
+                it runs them. Copy stays on what the code proves: a 512-d ArcFace
+                match confirmed over five reads, a grey-polo check with the
+                collar, the school-ID QR fallback, and guest/lockdown policy. */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4 w-full max-w-4xl">
               <div className="splash-card rounded-2xl bg-white/90 backdrop-blur-xl border border-slate-200/90 shadow-sm flex flex-col items-center text-center">
                 <div className="splash-card-icon mb-1.5 flex items-center justify-center rounded-lg border border-blue-100 bg-blue-50 sm:mb-3 sm:rounded-xl">
                   <UserCheck className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600" />
                 </div>
-                <span className="text-[10px] leading-tight sm:text-base font-black text-slate-900">
+                <span className="text-[10px] leading-tight sm:text-sm font-black text-slate-900">
                   Face Biometrics
                 </span>
-                <span className="hidden sm:block text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                  Sub-second 3D match
+                <span className="hidden sm:block text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
+                  512-d match, five reads
                 </span>
               </div>
               <div className="splash-card rounded-2xl bg-white/90 backdrop-blur-xl border border-slate-200/90 shadow-sm flex flex-col items-center text-center">
                 <div className="splash-card-icon mb-1.5 flex items-center justify-center rounded-lg border border-indigo-100 bg-indigo-50 sm:mb-3 sm:rounded-xl">
-                  <Ticket className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-600" />
+                  <Shirt className="w-6 h-6 sm:w-7 sm:h-7 text-indigo-600" />
                 </div>
-                <span className="text-[10px] leading-tight sm:text-base font-black text-slate-900">
-                  Guest Pass & Policy
+                <span className="text-[10px] leading-tight sm:text-sm font-black text-slate-900">
+                  Uniform Check
                 </span>
-                <span className="hidden sm:block text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                  Pass expiry + lockdown
+                <span className="hidden sm:block text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
+                  Grey polo + black collar
+                </span>
+              </div>
+              <div className="splash-card rounded-2xl bg-white/90 backdrop-blur-xl border border-slate-200/90 shadow-sm flex flex-col items-center text-center">
+                <div className="splash-card-icon mb-1.5 flex items-center justify-center rounded-lg border border-amber-100 bg-amber-50 sm:mb-3 sm:rounded-xl">
+                  <QrCode className="w-6 h-6 sm:w-7 sm:h-7 text-amber-600" />
+                </div>
+                <span className="text-[10px] leading-tight sm:text-sm font-black text-slate-900">
+                  School ID QR
+                </span>
+                <span className="hidden sm:block text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
+                  Fallback when face fails
                 </span>
               </div>
               <div className="splash-card rounded-2xl bg-white/90 backdrop-blur-xl border border-slate-200/90 shadow-sm flex flex-col items-center text-center">
                 <div className="splash-card-icon mb-1.5 flex items-center justify-center rounded-lg border border-emerald-100 bg-emerald-50 sm:mb-3 sm:rounded-xl">
-                  <ShieldCheck className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-600" />
+                  <Ticket className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-600" />
                 </div>
-                <span className="text-[10px] leading-tight sm:text-base font-black text-slate-900">
-                  Auto Turnstile
+                <span className="text-[10px] leading-tight sm:text-sm font-black text-slate-900">
+                  Guest Pass & Policy
                 </span>
-                <span className="hidden sm:block text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                  Instant gate clearance
+                <span className="hidden sm:block text-[11px] text-slate-500 font-medium mt-0.5 leading-snug">
+                  Expiry + lockdown
                 </span>
               </div>
             </div>
@@ -3060,9 +3133,18 @@ export default function KioskPage() {
                 <ArrowRight className="w-6 h-6 sm:w-8 sm:h-8 text-white/80 group-hover:translate-x-1 transition-transform shrink-0" />
               </button>
 
-              <div className="flex items-center justify-center gap-2 mt-4 text-xs sm:text-sm text-slate-500 font-medium">
-                <Lock className="w-4 h-4 text-slate-400" />
-                <span>Tap anywhere on the screen to begin verification</span>
+              {/* The one tap-to-start line lives under the headline; this row
+                  carries the hardware + offline facts instead of repeating it. */}
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 mt-4 text-xs sm:text-sm text-slate-500 font-medium">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-slate-400" />
+                  ESP32 turnstile, controller-confirmed
+                </span>
+                <span className="text-slate-300">•</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <WifiOff className="w-4 h-4 text-slate-400" />
+                  Offline-first
+                </span>
               </div>
             </div>
           </div>
@@ -3460,10 +3542,10 @@ export default function KioskPage() {
         flowStep === "uniformPass" ||
         flowStep === "uniformFail") && (
         <div
-          className="absolute inset-x-0 z-40 flex items-center justify-center gap-3 px-4"
+          className="absolute inset-x-0 z-40 flex flex-wrap items-center justify-center gap-3 px-4"
           style={{ bottom: "max(9rem, calc(env(safe-area-inset-bottom) + 8rem))" }}
         >
-          {(flowStep === "locked" || flowStep === "uniformFail") && (
+          {flowStep === "locked" && (
             <button
               onClick={handleRetake}
               className="inline-flex items-center gap-2 rounded-2xl border-2 border-white/60 bg-white/95 px-5 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-surface-700 shadow-xl backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
@@ -3472,6 +3554,36 @@ export default function KioskPage() {
               Retake
             </button>
           )}
+          {flowStep === "uniformFail" &&
+            (denyCode === "NO_UNIFORM" || denyCode === "WRONG_UNIFORM") && (
+              <>
+                <button
+                  onClick={handleRetakeUniform}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-xl active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Scan className="w-5 h-5" />
+                  Retake uniform
+                </button>
+                <button
+                  onClick={handleRetake}
+                  className="inline-flex items-center gap-2 rounded-2xl border-2 border-white/60 bg-white/95 px-4 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-surface-700 shadow-xl backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
+                >
+                  <RefreshCw className="w-5 h-5" />
+                  Retake face
+                </button>
+              </>
+            )}
+          {flowStep === "uniformFail" &&
+            denyCode !== "NO_UNIFORM" &&
+            denyCode !== "WRONG_UNIFORM" && (
+              <button
+                onClick={handleRetake}
+                className="inline-flex items-center gap-2 rounded-2xl border-2 border-white/60 bg-white/95 px-5 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-surface-700 shadow-xl backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
+              >
+                <RefreshCw className="w-5 h-5" />
+                Retake
+              </button>
+            )}
           {flowStep === "locked" && (
             <button
               onClick={handleNext}

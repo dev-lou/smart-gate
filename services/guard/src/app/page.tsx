@@ -28,6 +28,8 @@ import {
   Users,
   Sparkles,
   Search,
+  Pencil,
+  Trash2,
   PhoneCall,
   Home,
   BookOpen,
@@ -110,6 +112,8 @@ interface EnrollmentForm {
   purpose: string;
   contact: string;
   host_name: string;
+  /** Preset pass length, or "custom" to use `valid_until`. */
+  duration: string;
   valid_until: string;
   consent: boolean;
 }
@@ -117,6 +121,149 @@ interface EnrollmentForm {
 interface SyncStatus {
   status: "idle" | "syncing" | "success" | "error";
   message: string;
+}
+
+/** One row of the guest directory. `id` is what Edit and Deactivate act on. */
+interface GuestRow {
+  id: string;
+  name: string;
+  purpose: string;
+  contact: string;
+  host_name: string;
+  valid_until: string;
+  time: string;
+  photos: number;
+  photoUrls: string[];
+  /** Raw `status` column ("active" / "inactive"). */
+  status: string;
+  /** Raw `is_active` column — the flag the kiosk sync filters on. */
+  active: boolean;
+}
+
+/** How a guest stands right now, from the guard's point of view. */
+type GuestState = "active" | "expired" | "inactive";
+
+function guestState(guest: GuestRow): GuestState {
+  if (!guest.active) return "inactive";
+  if (guest.valid_until && new Date(guest.valid_until).getTime() < Date.now()) return "expired";
+  return "active";
+}
+
+/**
+ * Pass lengths a guard actually hands out. Picking "1 hour" beats typing a
+ * date and time on a tablet keyboard, and `custom` is still there for the odd
+ * case that needs an exact moment.
+ */
+const GUEST_DURATIONS = [
+  { id: "1h", label: "1 hour" },
+  { id: "4h", label: "4 hours" },
+  { id: "eod", label: "Until 6 PM today" },
+  { id: "1d", label: "1 day" },
+  { id: "3d", label: "3 days" },
+  { id: "1w", label: "1 week" },
+  { id: "custom", label: "Custom…" },
+] as const;
+
+type GuestDuration = (typeof GUEST_DURATIONS)[number]["id"];
+
+/** Resolve a preset (or a custom local date-time) to one expiry timestamp. */
+function durationToIso(duration: string, customLocal: string): string | null {
+  if (duration === "custom") {
+    if (!customLocal.trim()) return null;
+    const d = new Date(customLocal);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const end = new Date();
+  switch (duration) {
+    case "1h":
+      end.setHours(end.getHours() + 1);
+      break;
+    case "4h":
+      end.setHours(end.getHours() + 4);
+      break;
+    case "1d":
+      end.setDate(end.getDate() + 1);
+      break;
+    case "3d":
+      end.setDate(end.getDate() + 3);
+      break;
+    case "1w":
+      end.setDate(end.getDate() + 7);
+      break;
+    case "eod":
+    default:
+      end.setHours(18, 0, 0, 0);
+      if (end.getTime() <= Date.now()) end.setDate(end.getDate() + 1);
+      break;
+  }
+  return end.toISOString();
+}
+
+/** Big, colour-coded status the guard can read without knowing the jargon. */
+function GuestStatusPill({ state }: { state: GuestState }) {
+  const look =
+    state === "active"
+      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+      : state === "expired"
+        ? "bg-amber-50 text-amber-800 border-amber-200"
+        : "bg-surface-100 text-surface-600 border-surface-200";
+  const dot =
+    state === "active" ? "bg-emerald-500" : state === "expired" ? "bg-amber-500" : "bg-surface-400";
+  const label =
+    state === "active" ? "Can enter" : state === "expired" ? "Pass expired" : "Deactivated";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${look}`}
+    >
+      <span className={`w-2 h-2 rounded-full ${dot}`} />
+      {label}
+    </span>
+  );
+}
+
+/** Preset pass lengths, with the date-time box only when "Custom" is picked. */
+function DurationPicker({
+  value,
+  custom,
+  onChange,
+  onCustom,
+}: {
+  value: string;
+  custom: string;
+  onChange: (value: string) => void;
+  onCustom: (value: string) => void;
+}) {
+  return (
+    <div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {GUEST_DURATIONS.map((option) => {
+          const selected = value === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => onChange(option.id)}
+              className={`px-3 py-3 rounded-xl border-2 text-sm font-bold transition-colors cursor-pointer ${
+                selected
+                  ? "border-primary-600 bg-primary-50 text-primary-700"
+                  : "border-surface-200 bg-white text-surface-700 hover:border-primary-300 hover:bg-primary-50/40"
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      {value === "custom" && (
+        <input
+          type="datetime-local"
+          value={custom}
+          onChange={(e) => onCustom(e.target.value)}
+          className="input-field mt-3"
+        />
+      )}
+    </div>
+  );
 }
 
 // ─── Component ──────────────────────────────────────────────
@@ -137,6 +284,7 @@ export default function GuardPage() {
     purpose: "",
     contact: "",
     host_name: "",
+    duration: "eod",
     valid_until: "",
     consent: false,
   });
@@ -155,17 +303,21 @@ export default function GuardPage() {
   const [enrollStep, setEnrollStep] = useState<1 | 2 | 3>(1);
 
   const [syncing, setSyncing] = useState<SyncStatus>({ status: "idle", message: "" });
-  const [recentEnrollments, setRecentEnrollments] = useState<
-    Array<{
-      name: string;
-      purpose: string;
-      contact: string;
-      host_name: string;
-      valid_until: string;
-      time: string;
-      photos: number;
-    }>
-  >([]);
+  const [recentEnrollments, setRecentEnrollments] = useState<GuestRow[]>([]);
+  const [editingGuest, setEditingGuest] = useState<GuestRow | null>(null);
+  const [deactivatingGuest, setDeactivatingGuest] = useState<GuestRow | null>(null);
+  const [renewGuest, setRenewGuest] = useState<GuestRow | null>(null);
+  const [renewDuration, setRenewDuration] = useState<string>("1h");
+  const [renewCustom, setRenewCustom] = useState<string>("");
+  const [guestActionBusy, setGuestActionBusy] = useState(false);
+  // Edit is details only; the pass length belongs to Renew, so a typo in a
+  // phone number can never silently change when someone is allowed in.
+  const [editForm, setEditForm] = useState({
+    name: "",
+    purpose: "",
+    contact: "",
+    host_name: "",
+  });
   const [lockdownOn, setLockdownOn] = useState(false);
   const [currentTime, setCurrentTime] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -426,6 +578,7 @@ export default function GuardPage() {
       purpose: "",
       contact: "",
       host_name: "",
+      duration: "eod",
       valid_until: "",
       consent: false,
     });
@@ -494,18 +647,10 @@ export default function GuardPage() {
       // 2. Create guest record — personal details only.
       // Guests live in their own table (migration 011); the kiosk syncs it
       // and grants on face + live pass only.
-      // 015 E-Pass: default expiry 6PM today when guard leaves it blank.
-      let validUntil: string | null = null;
-      if (form.valid_until.trim()) {
-        const d = new Date(form.valid_until);
-        if (!Number.isNaN(d.getTime())) validUntil = d.toISOString();
-      }
-      if (!validUntil) {
-        const end = new Date();
-        end.setHours(18, 0, 0, 0);
-        if (end.getTime() < Date.now()) end.setDate(end.getDate() + 1);
-        validUntil = end.toISOString();
-      }
+      // 015 E-Pass: the guard picks a length (1 hour … 1 week) or a custom
+      // moment; both resolve to one expiry. Default stays 6 PM today.
+      const validUntil =
+        durationToIso(form.duration, form.valid_until) ?? (durationToIso("eod", "") as string);
       // 015 fallback: if the migration hasn't been run yet the E-Pass
       // columns don't exist — insert the legacy shape instead so the
       // enrollment still succeeds (pass defaults apply after migration).
@@ -634,7 +779,9 @@ export default function GuardPage() {
       let data: unknown[] | null = null;
       const recent = await supabase
         .from("guests")
-        .select("name, purpose, contact, host_name, valid_until, photo_url, created_at")
+        .select(
+          "id, name, purpose, contact, host_name, valid_until, status, is_active, photo_url, created_at",
+        )
         .order("created_at", { ascending: false })
         .limit(10);
       if (!recent.error) {
@@ -642,7 +789,7 @@ export default function GuardPage() {
       } else if ((recent.error as { code?: string }).code === "42703") {
         const legacy = await supabase
           .from("guests")
-          .select("name, purpose, contact, photo_url, created_at")
+          .select("id, name, purpose, contact, is_active, photo_url, created_at")
           .order("created_at", { ascending: false })
           .limit(10);
         if (legacy.error) {
@@ -667,19 +814,36 @@ export default function GuardPage() {
               photos = 1; // legacy single-URL format
             }
           }
+          const photoUrls: string[] = [];
+          if (typeof raw === "string" && raw.trim()) {
+            try {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) {
+                photoUrls.push(...parsed.filter((u): u is string => typeof u === "string"));
+              } else {
+                photoUrls.push(raw);
+              }
+            } catch {
+              photoUrls.push(raw);
+            }
+          }
           const date = s.created_at ? new Date(s.created_at) : null;
           return {
+            id: String(s.id ?? ""),
             name: s.name ?? "Unknown",
             purpose: s.purpose ?? "",
             contact: s.contact ?? "",
             host_name: s.host_name ?? "",
             valid_until: s.valid_until ?? "",
+            status: s.status ?? "active",
+            active: s.is_active !== false && (s.status ?? "active") !== "inactive",
             time: date
               ? date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
                 " · " +
                 date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
               : "",
             photos,
+            photoUrls,
           };
         }),
       );
@@ -710,6 +874,159 @@ export default function GuardPage() {
       (e.contact && e.contact.toLowerCase().includes(query))
     );
   });
+
+  // ─── Guest CRUD ───────────────────────────────────────
+  // The guard is not a technical user: one obvious button per action, and each
+  // one asks before it does something irreversible.
+
+  /** ISO timestamp → the value a datetime-local input expects. */
+  function toDateTimeLocal(iso: string): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  /** Readable pass expiry for the table, e.g. "today 6:00 PM" or "Nov 14". */
+  function formatGuestExpiry(iso: string): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const sameDay = new Date().toDateString() === d.toDateString();
+    const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    if (sameDay) return `today, ${time}`;
+    return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
+  }
+
+  function openGuestEditor(guest: GuestRow) {
+    setEditForm({
+      name: guest.name,
+      purpose: guest.purpose,
+      contact: guest.contact,
+      host_name: guest.host_name,
+    });
+    setEditingGuest(guest);
+  }
+
+  async function handleSaveGuestEdit() {
+    if (!editingGuest) return;
+    if (!editForm.name.trim()) {
+      pushToast("error", "Guest name cannot be empty");
+      return;
+    }
+    const supabase = getSupabase();
+    if (!supabase) {
+      pushToast("error", "Supabase not configured. Check .env.local");
+      return;
+    }
+
+    setGuestActionBusy(true);
+    // Details only — the pass length is changed through Renew, so fixing a
+    // phone number can never extend or shorten someone's entry window.
+    const payload: Record<string, unknown> = {
+      name: editForm.name.trim(),
+      purpose: editForm.purpose.trim() || null,
+      contact: editForm.contact.trim() || null,
+      host_name: editForm.host_name.trim() || null,
+    };
+    let { error } = await supabase.from("guests").update(payload).eq("id", editingGuest.id);
+    if (error && (error as { code?: string }).code === "42703") {
+      // 015 not applied yet: the E-Pass columns do not exist.
+      delete payload.host_name;
+      ({ error } = await supabase.from("guests").update(payload).eq("id", editingGuest.id));
+    }
+    setGuestActionBusy(false);
+
+    if (error) {
+      pushToast("error", `Could not save changes: ${error.message}`);
+      return;
+    }
+    pushToast("success", `${editForm.name.trim()} updated`);
+    setEditingGuest(null);
+    void loadRecentEnrollments();
+  }
+
+  /**
+   * Deactivate, never delete.
+   *
+   * The kiosk sync asks Supabase for `guests` where `is_active = true`, so one
+   * flag takes the person out of recognition everywhere — while the record and
+   * their photos stay, ready to be renewed instead of re-enrolled under a
+   * second, duplicate name.
+   */
+  async function handleDeactivateGuest() {
+    const guest = deactivatingGuest;
+    if (!guest) return;
+    const supabase = getSupabase();
+    if (!supabase) {
+      pushToast("error", "Supabase not configured. Check .env.local");
+      return;
+    }
+
+    setGuestActionBusy(true);
+    let { error } = await supabase
+      .from("guests")
+      .update({ is_active: false, status: "inactive" })
+      .eq("id", guest.id);
+    if (error && (error as { code?: string }).code === "42703") {
+      // 015 not applied yet: `status` does not exist, `is_active` does.
+      ({ error } = await supabase.from("guests").update({ is_active: false }).eq("id", guest.id));
+    }
+    setGuestActionBusy(false);
+
+    if (error) {
+      pushToast("error", `Could not deactivate ${guest.name}: ${error.message}`);
+      return;
+    }
+    pushToast("success", `${guest.name} deactivated — the kiosk will not recognise them`);
+    setDeactivatingGuest(null);
+    void loadRecentEnrollments();
+  }
+
+  function openRenew(guest: GuestRow) {
+    setRenewDuration("1h");
+    setRenewCustom("");
+    setRenewGuest(guest);
+  }
+
+  /** Reactivate the same record with a fresh pass — no photos needed. */
+  async function handleRenewGuest() {
+    const guest = renewGuest;
+    if (!guest) return;
+    const supabase = getSupabase();
+    if (!supabase) {
+      pushToast("error", "Supabase not configured. Check .env.local");
+      return;
+    }
+
+    const iso = durationToIso(renewDuration, renewCustom);
+    if (!iso) {
+      pushToast("error", "Pick how long the pass should last, or choose a custom time");
+      return;
+    }
+
+    setGuestActionBusy(true);
+    const { error } = await supabase
+      .from("guests")
+      .update({ is_active: true, status: "active", valid_until: iso })
+      .eq("id", guest.id);
+    setGuestActionBusy(false);
+
+    if (error) {
+      const code = (error as { code?: string }).code;
+      pushToast(
+        "error",
+        code === "42703"
+          ? "Renew needs migration 015 (valid_until + status). Run it in Supabase, then try again."
+          : `Could not renew ${guest.name}: ${error.message}`,
+      );
+      return;
+    }
+    pushToast("success", `${guest.name} renewed — valid until ${formatGuestExpiry(iso)}`);
+    setRenewGuest(null);
+    void loadRecentEnrollments();
+  }
 
   // ─── Render ───────────────────────────────────────────
 
@@ -1019,6 +1336,216 @@ export default function GuardPage() {
           </button>
         </div>
       </header>
+
+      {/* Edit guest details — only the fields the guard can safely change. The
+          photos are untouched, so correcting a phone number never touches
+          biometric data. */}
+      {editingGuest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+          <div
+            className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm"
+            onClick={() => {
+              if (!guestActionBusy) setEditingGuest(null);
+            }}
+          />
+          <div className="relative w-full max-w-lg bg-white rounded-3xl border border-surface-200 shadow-2xl p-6 sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-xl sm:text-2xl font-black text-surface-900 tracking-tight">
+                  Edit guest details
+                </h3>
+                <p className="text-sm sm:text-base text-surface-500 font-medium mt-1">
+                  Fix what is wrong, then press Save. Their photos stay as they are.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setEditingGuest(null)}
+                className="p-2 rounded-xl text-surface-400 hover:bg-surface-100 hover:text-surface-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label className="block text-sm font-bold text-surface-800 mb-1.5">
+                  Guest name
+                </label>
+                <input
+                  type="text"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full px-4 py-3 bg-surface-50 border border-surface-200 rounded-xl text-base font-medium text-surface-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-surface-800 mb-1.5">Purpose</label>
+                <input
+                  type="text"
+                  value={editForm.purpose}
+                  onChange={(e) => setEditForm((p) => ({ ...p, purpose: e.target.value }))}
+                  className="w-full px-4 py-3 bg-surface-50 border border-surface-200 rounded-xl text-base font-medium text-surface-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-surface-800 mb-1.5">
+                  Contact number
+                </label>
+                <input
+                  type="tel"
+                  value={editForm.contact}
+                  onChange={(e) => setEditForm((p) => ({ ...p, contact: e.target.value }))}
+                  className="w-full px-4 py-3 bg-surface-50 border border-surface-200 rounded-xl text-base font-medium text-surface-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-surface-800 mb-1.5">
+                  Person they are visiting
+                </label>
+                <input
+                  type="text"
+                  value={editForm.host_name}
+                  onChange={(e) => setEditForm((p) => ({ ...p, host_name: e.target.value }))}
+                  className="w-full px-4 py-3 bg-surface-50 border border-surface-200 rounded-xl text-base font-medium text-surface-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                />
+              </div>
+              <p className="text-xs text-surface-500 font-medium bg-surface-50 border border-surface-200 rounded-xl px-3 py-2.5">
+                Need more time on the pass? Close this and press <b>Renew</b> instead.
+              </p>
+            </div>
+
+            <div className="mt-6 flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={handleSaveGuestEdit}
+                disabled={guestActionBusy}
+                className="flex-1 px-5 py-3.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white text-base font-black rounded-2xl shadow-md transition-colors cursor-pointer"
+              >
+                {guestActionBusy ? "Saving…" : "Save changes"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingGuest(null)}
+                disabled={guestActionBusy}
+                className="flex-1 px-5 py-3.5 bg-white border-2 border-surface-200 hover:bg-surface-50 text-surface-700 text-base font-black rounded-2xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Remove guest — names the person, explains what happens, and puts the
+          safe answer (Keep) in the same size as the destructive one. */}
+      {deactivatingGuest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+          <div
+            className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm"
+            onClick={() => {
+              if (!guestActionBusy) setDeactivatingGuest(null);
+            }}
+          />
+          <div className="relative w-full max-w-md bg-white rounded-3xl border border-surface-200 shadow-2xl p-6 sm:p-7">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-red-50 border border-red-100 flex items-center justify-center shrink-0">
+                <Lock className="w-6 h-6 text-red-600" />
+              </div>
+              <h3 className="text-xl font-black text-surface-900 tracking-tight">
+                Deactivate {deactivatingGuest.name}?
+              </h3>
+            </div>
+            <p className="text-sm sm:text-base text-surface-600 font-medium mt-4">
+              Their record and photos stay, but the kiosk stops recognising them straight after the
+              next sync — they cannot enter until someone renews the pass.
+            </p>
+            <div className="mt-6 flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={() => setDeactivatingGuest(null)}
+                disabled={guestActionBusy}
+                className="flex-1 px-5 py-3.5 bg-white border-2 border-surface-200 hover:bg-surface-50 text-surface-700 text-base font-black rounded-2xl transition-colors cursor-pointer"
+              >
+                Keep guest
+              </button>
+              <button
+                type="button"
+                onClick={handleDeactivateGuest}
+                disabled={guestActionBusy}
+                className="flex-1 px-5 py-3.5 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-base font-black rounded-2xl shadow-md transition-colors cursor-pointer"
+              >
+                {guestActionBusy ? "Deactivating…" : "Yes, deactivate"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Renew pass — the same record and the same photos, just a new expiry.
+          This is the path that keeps one guest from becoming two guests. */}
+      {renewGuest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+          <div
+            className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm"
+            onClick={() => {
+              if (!guestActionBusy) setRenewGuest(null);
+            }}
+          />
+          <div className="relative w-full max-w-lg bg-white rounded-3xl border border-surface-200 shadow-2xl p-6 sm:p-7">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-xl sm:text-2xl font-black text-surface-900 tracking-tight">
+                  Renew pass for {renewGuest.name}
+                </h3>
+                <p className="text-sm sm:text-base text-surface-500 font-medium mt-1">
+                  Same record, same photos — no need to enrol them again.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setRenewGuest(null)}
+                className="p-2 rounded-xl text-surface-400 hover:bg-surface-100 hover:text-surface-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-5">
+              <p className="text-sm font-bold text-surface-800 mb-2">
+                How long is the pass good for?
+              </p>
+              <DurationPicker
+                value={renewDuration}
+                custom={renewCustom}
+                onChange={setRenewDuration}
+                onCustom={setRenewCustom}
+              />
+            </div>
+
+            <div className="mt-6 flex flex-col sm:flex-row gap-3">
+              <button
+                type="button"
+                onClick={() => setRenewGuest(null)}
+                disabled={guestActionBusy}
+                className="flex-1 px-5 py-3.5 bg-white border-2 border-surface-200 hover:bg-surface-50 text-surface-700 text-base font-black rounded-2xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleRenewGuest}
+                disabled={guestActionBusy}
+                className="flex-1 px-5 py-3.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-base font-black rounded-2xl shadow-md transition-colors cursor-pointer"
+              >
+                {guestActionBusy ? "Activating…" : "Activate pass"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 🔴 Modal Implementation for Enrollment (3-Step Wizard, Global across tabs) */}
       {isEnrollModalOpen && (
@@ -1384,14 +1911,13 @@ export default function GuardPage() {
 
                     <div>
                       <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                        Pass valid until{" "}
-                        <span className="font-medium text-surface-400">(defaults 6PM today)</span>
+                        How long is the pass good for?
                       </label>
-                      <input
-                        type="datetime-local"
-                        value={form.valid_until}
-                        onChange={(e) => handleInputChange("valid_until", e.target.value)}
-                        className="input-field"
+                      <DurationPicker
+                        value={form.duration}
+                        custom={form.valid_until}
+                        onChange={(v) => handleInputChange("duration", v)}
+                        onCustom={(v) => handleInputChange("valid_until", v)}
                       />
                     </div>
                   </div>
@@ -1447,14 +1973,16 @@ export default function GuardPage() {
                           Valid until
                         </span>
                         <span className="font-bold text-surface-900">
-                          {form.valid_until
-                            ? new Date(form.valid_until).toLocaleString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                                hour: "numeric",
-                                minute: "2-digit",
-                              })
-                            : "Today 6PM"}
+                          {(() => {
+                            const iso = durationToIso(form.duration, form.valid_until);
+                            if (!iso) return "Pick a custom time";
+                            return new Date(iso).toLocaleString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            });
+                          })()}
                         </span>
                       </div>
                       <div>
@@ -1874,15 +2402,15 @@ export default function GuardPage() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-xl sm:text-2xl font-black text-surface-900 tracking-tight">
-                      Guest Biometric Directory
+                      Guest List
                     </h2>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-50 text-primary-700 border border-primary-100">
-                      {filteredEnrollments.length} Total Enrolled
+                    <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-primary-50 text-primary-700 border border-primary-100">
+                      {filteredEnrollments.length} registered
                     </span>
                   </div>
-                  <p className="text-surface-500 text-xs sm:text-sm font-medium mt-0.5">
-                    Search and inspect registered guest biometric records active at Gate 01
-                    turnstile scanners.
+                  <p className="text-surface-500 text-sm sm:text-base font-medium mt-1">
+                    Everyone allowed to enter as a guest. <b>Edit</b> fixes details, <b>Renew</b>{" "}
+                    extends a pass, <b>Deactivate</b> blocks entry.
                   </p>
                 </div>
               </div>
@@ -1900,7 +2428,7 @@ export default function GuardPage() {
                 title="Refresh guest list"
               >
                 <RefreshCw className="w-4 h-4 text-surface-500" />
-                <span>Refresh</span>
+                <span>Refresh list</span>
               </button>
 
               <button
@@ -1912,7 +2440,7 @@ export default function GuardPage() {
                 className="px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white font-black text-sm rounded-2xl shadow-md hover:shadow-lg transition-all flex items-center gap-2.5 cursor-pointer active:scale-95"
               >
                 <UserPlus className="w-5 h-5" />
-                <span>+ Enroll Guest</span>
+                <span>+ Add guest</span>
               </button>
             </div>
           </div>
@@ -1925,8 +2453,8 @@ export default function GuardPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search guests by name, purpose of visit, or contact..."
-                className="w-full pl-10 pr-9 py-2.5 bg-surface-50 border border-surface-200 rounded-xl text-sm font-medium text-surface-900 placeholder:text-surface-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-colors"
+                placeholder="Search by name, purpose or contact number…"
+                className="w-full pl-10 pr-9 py-3 bg-surface-50 border border-surface-200 rounded-xl text-base font-medium text-surface-900 placeholder:text-surface-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-colors"
               />
               {searchQuery && (
                 <button
@@ -1942,76 +2470,206 @@ export default function GuardPage() {
           {/* Comprehensive Data Table */}
           <div className="bg-white rounded-3xl border border-surface-200 shadow-xs overflow-hidden">
             {filteredEnrollments.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-surface-200 bg-surface-50/75 text-xs font-black text-surface-600 uppercase tracking-wider">
-                      <th className="py-4 px-6">Guest</th>
-                      <th className="py-4 px-6">Purpose of Visit</th>
-                      <th className="py-4 px-6">Contact</th>
-                      <th className="py-4 px-6">Biometric Photos</th>
-                      <th className="py-4 px-6">Registered</th>
-                      <th className="py-4 px-6 text-right">Turnstile Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-100 text-sm">
-                    {filteredEnrollments.map((guest, idx) => (
-                      <tr key={idx} className="hover:bg-surface-50/80 transition-colors">
-                        <td className="py-4 px-6">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-100 to-orange-100 border border-amber-200/60 flex items-center justify-center text-amber-700 font-black text-sm shrink-0">
-                              {guest.name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")
-                                .toUpperCase() || "GU"}
-                            </div>
-                            <div>
-                              <p className="font-bold text-surface-900 text-base">{guest.name}</p>
-                              <p className="text-xs text-surface-400 font-mono">
-                                Guest · Biometrics Enrolled
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-4 px-6">
-                          {guest.purpose ? (
-                            <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface-100 text-surface-700 border border-surface-200">
-                              {guest.purpose}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-surface-400">—</span>
-                          )}
-                        </td>
-
-                        <td className="py-4 px-6 text-surface-700 font-medium text-xs font-mono">
-                          {guest.contact || <span className="text-surface-400">—</span>}
-                        </td>
-
-                        <td className="py-4 px-6">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            {guest.photos || 5} of 5 Angles
-                          </span>
-                        </td>
-
-                        <td className="py-4 px-6 text-surface-500 font-medium text-xs whitespace-nowrap">
-                          {guest.time || "Recently registered"}
-                        </td>
-
-                        <td className="py-4 px-6 text-right">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                            Active at Gate 01
-                          </span>
-                        </td>
+              <>
+                <div className="hidden xl:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-surface-200 bg-surface-50/75 text-xs font-black text-surface-600 uppercase tracking-wider">
+                        <th className="py-4 px-6">Guest</th>
+                        <th className="py-4 px-6">Purpose</th>
+                        <th className="py-4 px-6">Contact number</th>
+                        <th className="py-4 px-6">Photos</th>
+                        <th className="py-4 px-6">Registered</th>
+                        <th className="py-4 px-6">Gate status</th>
+                        <th className="py-4 px-4 text-right">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-surface-100 text-sm">
+                      {filteredEnrollments.map((guest, idx) => (
+                        <tr
+                          key={guest.id || idx}
+                          className="hover:bg-surface-50/80 transition-colors"
+                        >
+                          <td className="py-4 px-6">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-100 to-orange-100 border border-amber-200/60 flex items-center justify-center text-amber-700 font-black text-sm shrink-0">
+                                {guest.name
+                                  .split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")
+                                  .toUpperCase() || "GU"}
+                              </div>
+                              <div>
+                                <p className="font-bold text-surface-900 text-lg leading-tight">
+                                  {guest.name}
+                                </p>
+                                <p className="text-xs text-surface-400 font-medium mt-0.5">Guest</p>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="py-4 px-6">
+                            {guest.purpose ? (
+                              <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-surface-100 text-surface-700 border border-surface-200">
+                                {guest.purpose}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-surface-400">—</span>
+                            )}
+                          </td>
+
+                          <td className="py-4 px-6 text-surface-700 font-medium text-xs font-mono">
+                            {guest.contact || <span className="text-surface-400">—</span>}
+                          </td>
+
+                          <td className="py-4 px-6">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              {guest.photos || 5} photos
+                            </span>
+                          </td>
+
+                          <td className="py-4 px-6 text-surface-600 font-medium text-sm whitespace-nowrap">
+                            <div>{guest.time || "Recently registered"}</div>
+                            {guest.valid_until && (
+                              <div className="text-xs text-surface-400 mt-0.5">
+                                Pass until {formatGuestExpiry(guest.valid_until)}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="py-4 px-6">
+                            <GuestStatusPill state={guestState(guest)} />
+                          </td>
+
+                          <td className="py-4 px-4">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openGuestEditor(guest)}
+                                title={`Edit ${guest.name}`}
+                                className="inline-flex items-center gap-2 rounded-xl border-2 border-surface-200 bg-white px-4 py-2.5 text-sm font-bold text-surface-700 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4" />
+                                Edit
+                              </button>
+                              {guestState(guest) === "active" ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeactivatingGuest(guest)}
+                                  title={`Deactivate ${guest.name}`}
+                                  className="inline-flex items-center gap-2 rounded-xl border-2 border-red-200 bg-white px-4 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                >
+                                  <Lock className="w-4 h-4" />
+                                  Deactivate
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openRenew(guest)}
+                                  title={`Renew pass for ${guest.name}`}
+                                  className="inline-flex items-center gap-2 rounded-xl border-2 border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                                >
+                                  <RefreshCw className="w-4 h-4" />
+                                  Renew
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Narrow screens: the table would push the buttons into a sideways
+                  scroll, so the same rows become cards with both actions always
+                  visible. A guard should never have to hunt for the button. */}
+                <div className="xl:hidden divide-y divide-surface-100">
+                  {filteredEnrollments.map((guest, idx) => (
+                    <div key={`guest-card-${guest.id || idx}`} className="p-5 sm:p-6">
+                      <div className="flex items-start gap-3">
+                        <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-100 to-orange-100 border border-amber-200/60 flex items-center justify-center text-amber-800 font-black text-base shrink-0">
+                          {guest.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .slice(0, 2)
+                            .join("")
+                            .toUpperCase() || "GU"}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-black text-surface-900 text-lg leading-tight break-words">
+                            {guest.name}
+                          </p>
+                          <p className="text-sm text-surface-500 font-medium mt-0.5 break-words">
+                            {[guest.purpose, guest.contact].filter(Boolean).join(" · ") || "Guest"}
+                          </p>
+                        </div>
+                        <div className="shrink-0">
+                          <GuestStatusPill state={guestState(guest)} />
+                        </div>
+                      </div>
+
+                      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <dt className="text-xs font-bold uppercase tracking-wider text-surface-400">
+                            Photos
+                          </dt>
+                          <dd className="font-semibold text-surface-800 mt-0.5">
+                            {guest.photos || 5} photos
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-bold uppercase tracking-wider text-surface-400">
+                            Registered
+                          </dt>
+                          <dd className="font-semibold text-surface-800 mt-0.5">
+                            {guest.time || "Recently"}
+                          </dd>
+                        </div>
+                        {guest.valid_until && (
+                          <div className="col-span-2">
+                            <dt className="text-xs font-bold uppercase tracking-wider text-surface-400">
+                              Pass valid until
+                            </dt>
+                            <dd className="font-semibold text-surface-800 mt-0.5">
+                              {formatGuestExpiry(guest.valid_until)}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      <div className="mt-4 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openGuestEditor(guest)}
+                          className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-surface-200 bg-white px-4 py-3 text-base font-bold text-surface-700 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" /> Edit
+                        </button>
+                        {guestState(guest) === "active" ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeactivatingGuest(guest)}
+                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-red-200 bg-white px-4 py-3 text-base font-bold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                          >
+                            <Lock className="w-4 h-4" /> Deactivate
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openRenew(guest)}
+                            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-emerald-200 bg-white px-4 py-3 text-base font-bold text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                          >
+                            <RefreshCw className="w-4 h-4" /> Renew
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             ) : (
               <div className="p-16 text-center">
                 <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-surface-100 border border-surface-200 flex items-center justify-center">
@@ -2022,8 +2680,8 @@ export default function GuardPage() {
                 </h4>
                 <p className="text-xs sm:text-sm text-surface-500 mt-1 max-w-sm mx-auto">
                   {searchQuery
-                    ? "Try adjusting your search criteria."
-                    : "Use the '+ Enroll Guest' button above to register the first guest."}
+                    ? "Try a shorter name or clear the search."
+                    : "Press the '+ Add guest' button above to register the first guest."}
                 </p>
                 {searchQuery && (
                   <button

@@ -119,3 +119,72 @@
     display: none !important;
   }
 }
+
+/* ─── Access report: official letterhead ─────────────────────
+   Mirrors the college document template: seal on the left, then the Republic /
+   university / campus / college / contact block. */
+.report-seal {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.report-republic {
+  font-size: 10px;
+}
+.report-university {
+  font-size: 13px;
+  font-weight: 700;
+}
+.report-campus {
+  font-size: 11px;
+}
+.report-college {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.report-contact {
+  font-size: 9px;
+  color: #475569;
+}
+
+/* ─── Access report: printing ────────────────────────────────
+   The report is copied into #print-root, which is a direct child of <body>.
+   Hiding the app with `display: none` (not `visibility: hidden`) is what keeps
+   Chrome from printing a blank page inside the modal's clipped scroll box. */
+#print-root {
+  display: none;
+}
+
+@media print {
+  body.printing-report > *:not(#print-root) {
+    display: none !important;
+  }
+  body.printing-report #print-root {
+    display: block !important;
+  }
+  /* The QR print rule above hides everything by visibility, so re-show the
+     report explicitly or it would vanish under this override. */
+  #print-root,
+  #print-root * {
+    visibility: visible !important;
+  }
+  #print-root table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  #print-root thead {
+    display: table-header-group;
+  }
+  #print-root tr,
+  #print-root .report-letterhead {
+    break-inside: avoid;
+  }
+  #print-root .report-table {
+    font-size: 10px;
+  }
+  #print-root .report-seal {
+    width: 64px;
+    height: 64px;
+  }
+}
