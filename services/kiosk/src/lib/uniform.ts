@@ -138,8 +138,17 @@ export const NEUTRAL_MAX_SATURATION = 0.25;
 export const GREY_MIN_LUMA = 0.3;
 export const GREY_MAX_LUMA = 0.9;
 
-/** Share of the sampled torso that must be grey for the guard to pass. */
-export const NEUTRAL_MIN_FRACTION = 0.75;
+/**
+ * Share of the sampled torso that must be grey for the guard to pass.
+ *
+ * 0.75 demanded an almost perfectly framed chest: measured on real grey
+ * garments the share came out 0.46–0.57 the moment any background, hanger or
+ * shadow sat inside the box, and at the gate a lanyard or a shadow under the
+ * chin does the same. Colours are nowhere near this line — measured yellow,
+ * white, navy and grey-hoodie samples sat at 0.00–0.22 — so 0.60 keeps them
+ * out with a wide margin while letting a real torso through.
+ */
+export const NEUTRAL_MIN_FRACTION = 0.6;
 
 /**
  * Share of the collar band that must be near-black for the trim to count.

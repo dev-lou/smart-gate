@@ -99,6 +99,20 @@ describe("garmentColorStats", () => {
     expect(stats.neutralFraction).toBe(0);
   });
 
+  it("passes a torso with a lanyard or shadow in the sample box", () => {
+    // 40% of the box is something other than the grey garment — a lanyard, a
+    // shadow, a bit of background. Measured real grey clothing lands here once
+    // framing is imperfect; the garment is still obviously the grey uniform.
+    const mixed = new Uint8ClampedArray(100 * 4);
+    for (let i = 0; i < 100; i++) {
+      const [r, g, b] = i < 60 ? [198, 200, 203] : [40, 40, 45];
+      mixed.set([r, g, b, 255], i * 4);
+    }
+    const stats = garmentColorStats(mixed);
+    expect(stats.neutralFraction).toBeCloseTo(0.6, 5);
+    expect(isNeutralGarment(stats)).toBe(true);
+  });
+
   it("fails a torso that is half grey and half coloured shirt", () => {
     const mixed = new Uint8ClampedArray(64 * 4);
     for (let i = 0; i < 64; i++) {
