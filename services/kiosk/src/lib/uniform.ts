@@ -68,7 +68,13 @@ export interface UniformCheckResult {
 // ─── Constants ──────────────────────────────────────────────
 
 const CLIP_MODEL_URL = "/models/clip_vision_q8.onnx";
-const PROMPTS_URL = "/models/uniform_prompts.json";
+/**
+ * Versioned on purpose. The service worker caches everything under /models/
+ * as immutable weights, so a tablet that saw an older prompt set kept using it
+ * forever — gates were judging students with prompts that predate the colour
+ * rule. Bump this whenever uniform_prompts.json is regenerated.
+ */
+const PROMPTS_URL = "/models/uniform_prompts.json?v=2";
 
 const CLIP_SIZE = 224;
 // CLIP's own preprocessing constants (openai/clip-vit-base-patch32).
@@ -167,7 +173,9 @@ export async function initUniformDetector(): Promise<boolean> {
 
   loading = (async () => {
     try {
-      const res = await fetch(PROMPTS_URL, { cache: "force-cache" });
+      // Revalidate rather than force-cache: this file is the rule, and a stale
+      // copy is a gate that judges a different uniform than the code describes.
+      const res = await fetch(PROMPTS_URL, { cache: "no-cache" });
       if (!res.ok) throw new Error(`prompts HTTP ${res.status}`);
       const meta = (await res.json()) as {
         prompts: string[];

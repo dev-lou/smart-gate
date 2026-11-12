@@ -13,7 +13,7 @@
  */
 
 const CACHE_PREFIX = "smart-gate-kiosk";
-const CACHE_VERSION = "v4";
+const CACHE_VERSION = "v5";
 const APP_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-app`;
 const ASSET_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-assets`;
 const MODEL_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-models`;
@@ -39,6 +39,11 @@ const MODEL_URLS = [
   // CACHE_VERSION whenever a model file changes.
   "/models/",
   // ArcFace ONNX model (Hugging Face - WePrompt/buffalo_sc)
+  // NOTE: /models/ is cache-first with no expiry, so anything under it is
+  // frozen on the tablet until CACHE_VERSION changes. uniform_prompts.json is
+  // handled below as the one exception: it is the *decision rule*, not a
+  // weight blob, and a tablet running month-old prompts silently judges a
+  // different uniform than the one the code describes.
   "huggingface.co/WePrompt/buffalo_sc",
   // MediaPipe face detector (Google Storage)
   "storage.googleapis.com/mediapipe-models",
@@ -87,6 +92,26 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
 
   const url = event.request.url;
+
+  // Prompt embeddings change whenever the uniform rule changes, so they get
+  // network-first with the cache only as the offline fallback. The fetch site
+  // also passes ?v= so a new rule set can never resolve to a stale cache entry.
+  if (url.includes("/models/uniform_prompts.json")) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.status === 200) {
+            const clone = response.clone();
+            caches.open(MODEL_CACHE).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached ?? new Response("", { status: 504 })),
+        ),
+    );
+    return;
+  }
 
   // 🛡️ Cache AI model files aggressively (cache-first for CDN assets)
   // This enables fully offline face recognition after initial load

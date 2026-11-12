@@ -52,9 +52,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `
               if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js').then(
+                  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(
                     function(registration) {
                       console.log('SW registered:', registration.scope);
+                      // The tablet is often left on for days, so ask for a new
+                      // worker on every boot instead of waiting for a reload:
+                      // a long-lived worker pins the old model cache.
+                      registration.update().catch(function() {});
                     },
                     function(err) {
                       console.log('SW registration failed:', err);
