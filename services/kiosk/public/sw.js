@@ -13,7 +13,7 @@
  */
 
 const CACHE_PREFIX = "smart-gate-kiosk";
-const CACHE_VERSION = "v5";
+const CACHE_VERSION = "v6";
 const APP_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-app`;
 const ASSET_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-assets`;
 const MODEL_CACHE = `${CACHE_PREFIX}-${CACHE_VERSION}-models`;
@@ -68,20 +68,62 @@ self.addEventListener("install", (event) => {
 
 // ─── Activate ───────────────────────────────────────────────
 
+/**
+ * Which of the current caches an older cache's entries belong in.
+ * Cache names end in -app, -assets or -models.
+ */
+function bucketFor(name) {
+  if (name.endsWith("-app")) return APP_CACHE;
+  if (name.endsWith("-models")) return MODEL_CACHE;
+  return ASSET_CACHE;
+}
+
+/**
+ * Move everything cached under an older CACHE_VERSION into the matching new
+ * cache before the old one is deleted.
+ *
+ * A version bump used to be destructive, and that is not visible until the
+ * gate is offline: the 6 MB ArcFace model, the MediaPipe detector and its
+ * WASM, the 89 MB CLIP encoder and every student photo cached from Supabase
+ * all vanished, so face recognition could not start at a gate with no network
+ * at that moment. Carrying the entries over makes a bump cost nothing.
+ */
+async function carryForward(staleNames) {
+  const targets = {
+    [APP_CACHE]: await caches.open(APP_CACHE),
+    [ASSET_CACHE]: await caches.open(ASSET_CACHE),
+    [MODEL_CACHE]: await caches.open(MODEL_CACHE),
+  };
+
+  for (const name of staleNames) {
+    const older = await caches.open(name);
+    const target = targets[bucketFor(name)];
+    if (!target) continue;
+    for (const request of await older.keys()) {
+      try {
+        if (await target.match(request)) continue;
+        const response = await older.match(request);
+        if (response) await target.put(request, response);
+      } catch {
+        // An entry that cannot be copied is just a re-download later.
+      }
+    }
+    await caches.delete(name);
+  }
+}
+
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((cacheNames) => {
-        return Promise.all(
-          cacheNames
-            .filter((name) => name.startsWith(CACHE_PREFIX) && !CACHE_NAMES.includes(name))
-            .map((name) => caches.delete(name)),
+      .then(async (cacheNames) => {
+        const stale = cacheNames.filter(
+          (name) => name.startsWith(CACHE_PREFIX) && !CACHE_NAMES.includes(name),
         );
+        if (stale.length > 0) await carryForward(stale);
+        await self.clients.claim();
       })
-      .then(() => {
-        return self.clients.claim();
-      }),
+      .catch((err) => console.warn("[SW] activate migration failed:", err)),
   );
 });
 
