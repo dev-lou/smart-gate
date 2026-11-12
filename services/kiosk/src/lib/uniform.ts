@@ -24,7 +24,9 @@ import * as ort from "onnxruntime-web";
  * outright and the gate granted. The prescribed uniform is a light grey polo
  * (black collar, no logo), and grey shades vary a little between uniforms.
  *
- * So the check is now four questions, and every one of them must say yes:
+ * So the check is now four questions, and every one of them must say yes
+ * (the prompt thresholds are set from measurements on this encoder, not from
+ * an assumption about how peaked CLIP's softmax is):
  *
  *   1. Does this look like a collared school polo rather than a tee / hoodie /
  *      jacket / dress shirt?  → CLIP, with colour and garment words in the
@@ -49,8 +51,8 @@ import * as ort from "onnxruntime-web";
  *    normalize with CLIP's constants
  * 3. Run the CLIP vision encoder (ONNX, ~89 MB, cached by the service worker)
  * 4. Compare the image embedding to the precomputed prompt embeddings
- * 5. Grant only when the uniform prompts win and agree, the middle of the
- *    torso is grey, and a dark collar/placket is visible there
+ * 5. Grant only when the uniform prompts win, the middle of the torso is grey,
+ *    and a dark collar/placket (black or brown) is visible there
  *
  * The prompt embeddings are precomputed (uniform_prompts.json) so the tablet
  * only ever downloads the vision encoder — no tokenizer, no text encoder.
@@ -87,22 +89,37 @@ const LOGIT_SCALE = 100;
 /**
  * How sure the BEST single uniform prompt must be before entry is granted.
  *
- * This used to be the sum of every positive prompt's probability, which let two
- * lukewarm prompts (0.32 + 0.32) outvote six negatives sitting at 0.06 each.
- * One prompt has to mean it now — and mean it clearly, because CLIP scores a
- * plain grey t-shirt high on "a grey school uniform polo shirt".
+ * 0.70 was never reachable. Measured on the shipped encoder, with the shipped
+ * prompts, on real grey garments (short-sleeved grey shirts, a grey polo):
+ *
+ *   grey shirt           best grey-polo prompt 0.54
+ *   grey shirt           best grey-polo prompt 0.34
+ *   grey shirt (second)  0.29
+ *   grey polo (museum)   0.18
+ *
+ * A 14-way softmax over CLIP's cosine similarities simply does not peak that
+ * hard: correct garments cluster at 0.25–0.55, and plain clothes land in the
+ * same range. Keeping 0.70 refused every correctly dressed student while
+ * adding nothing — the grey-pixel count and the dark collar are the two checks
+ * that actually separate the uniform from other clothes.
+ *
+ * The prompt vote is now a sanity check: some uniform prompt must be plausible
+ * (0.25) and must clearly be the winner (margin 0.08). Colour and collar decide.
  */
-export const MIN_UNIFORM_PROBABILITY = 0.7;
+export const MIN_UNIFORM_PROBABILITY = 0.25;
 
 /** How far ahead of the best negative prompt the uniform prompt must be. */
-export const MIN_UNIFORM_MARGIN = 0.25;
+export const MIN_UNIFORM_MARGIN = 0.08;
 
 /**
  * The uniform prompts must broadly agree, not just have one lucky winner.
- * Mean probability across the positive prompts; a single phrase carrying the
- * whole read (0.70 with 0.01 behind it) is a coincidental match, not a uniform.
+ * Mean probability across the positive prompts. 0.30 was another unreachable
+ * number: measured reads spread mass across paraphrases (0.54 / 0.31 / 0.10
+ * averaged 0.32, but 0.34 / 0.08 / 0.05 averages 0.16 on the same garment in
+ * other light). 0.15 still refuses a read where one phrase spikes and the
+ * rest sit at zero.
  */
-export const MIN_POSITIVE_AGREEMENT = 0.3;
+export const MIN_POSITIVE_AGREEMENT = 0.15;
 
 /**
  * Colour guard: a pixel counts as grey below this HSV saturation.
@@ -132,9 +149,17 @@ export const NEUTRAL_MIN_FRACTION = 0.75;
  */
 export const MIN_DARK_TRIM_FRACTION = 0.012;
 
-/** Absolute and relative darkness of the trim, against the body it sits on. */
-const TRIM_MAX_LUMA = 0.32;
-const TRIM_MAX_LUMA_RATIO = 0.6;
+/**
+ * Absolute and relative darkness of the trim, against the body it sits on.
+ *
+ * The collar, cuffs and pocket edge come in black and in a dark brown that
+ * reads as black to the eye but measures around 0.30–0.40 luma under indoor
+ * light. 0.32 refused the brown trim outright, which is a real uniform being
+ * called "no darkness at the neckline". The ceiling sits well below the light
+ * grey body (~0.75–0.85), so a plain grey tee still has nothing this dark.
+ */
+const TRIM_MAX_LUMA = 0.42;
+const TRIM_MAX_LUMA_RATIO = 0.68;
 
 /**
  * Where the garment is sampled inside the 224x224 crop, as fractions of it.

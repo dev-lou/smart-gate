@@ -156,13 +156,18 @@ describe("garmentColorStats", () => {
   });
 });
 
-// A 32x32 stand-in for the CLIP crop: grey body, optionally a black collar.
-function torsoCrop(withCollar: boolean, size = 32): Uint8ClampedArray {
+// A 32x32 stand-in for the CLIP crop: grey body, optionally a collar in a
+// given trim colour.
+function torsoCrop(
+  withCollar: boolean,
+  size = 32,
+  trim: [number, number, number] = [12, 12, 12],
+): Uint8ClampedArray {
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const black = withCollar && y >= 2 && y <= 5 && x >= 9 && x <= 22;
-      const [r, g, b] = black ? [12, 12, 12] : [198, 200, 203];
+      const [r, g, b] = black ? trim : [198, 200, 203];
       pixels.set([r, g, b, 255], (y * size + x) * 4);
     }
   }
@@ -179,6 +184,21 @@ describe("analyseTorsoCrop", () => {
   it("finds no collar on a plain grey t-shirt", () => {
     const stats = analyseTorsoCrop(torsoCrop(false));
     expect(isNeutralGarment(stats)).toBe(true);
+    expect(hasDarkTrim(stats)).toBe(false);
+  });
+
+  // The prescribed trim comes in black AND in a dark brown that looks black in
+  // person but measures around 0.31 luma. The old 0.32 ceiling called the
+  // brown one "no trim", so a correctly dressed student was refused.
+  it("finds the collar when the trim is dark brown", () => {
+    const stats = analyseTorsoCrop(torsoCrop(true, 32, [94, 74, 66]));
+    expect(isNeutralGarment(stats)).toBe(true);
+    expect(hasDarkTrim(stats)).toBe(true);
+  });
+
+  it("still finds no collar on grey fabric with no trim", () => {
+    // Same crop, trim colour equal to the body: nothing dark at the neckline.
+    const stats = analyseTorsoCrop(torsoCrop(true, 32, [198, 200, 203]));
     expect(hasDarkTrim(stats)).toBe(false);
   });
 });
@@ -203,15 +223,27 @@ describe("evaluateUniformDecision", () => {
     expect(decision.confidence).toBeCloseTo(0.92, 5);
   });
 
-  it("does not let two mediocre positives add up to a pass", () => {
-    // The old rule summed both: 0.32 + 0.32 = 0.64 cleared 0.60 even though no
-    // single prompt was confident. The best-single rule refuses it.
+  // Measured on the shipped encoder with the shipped prompts, real grey
+  // garments score 0.29–0.54 on the best grey-polo prompt. The old 0.70 floor
+  // refused all of them; this is what a correct read actually looks like.
+  it("accepts the confidence a real uniform scores", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.32, 0.32, 0.09, 0.09, 0.09, 0.09],
-      positiveIdx: POSITIVE_IDX,
+      probs: [0.32, 0.12, 0.09, 0.08, 0.08, 0.07],
+      positiveIdx: [0, 1, 2],
       color: GREY,
     });
     expect(decision.confidence).toBeCloseTo(0.32, 5);
+    expect(decision.ok).toBe(true);
+    expect(decision.reason).toBe("pass");
+  });
+
+  it("still refuses when no uniform prompt is even plausible", () => {
+    const decision = evaluateUniformDecision({
+      probs: [0.18, 0.12, 0.1, 0.2, 0.13, 0.12, 0.15],
+      positiveIdx: [0, 1, 2],
+      color: GREY,
+    });
+    expect(decision.confidence).toBeLessThan(0.25);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
@@ -277,16 +309,15 @@ describe("evaluateUniformDecision", () => {
     expect(decision.reason).toBe("garment");
   });
 
-  it("refuses when only one prompt carries the whole read", () => {
-    // 0.75 with 0.02 behind it is a coincidental phrase match, not a uniform:
-    // the positives have to agree with each other, not just peak.
+  it("refuses when the uniform prompts barely register", () => {
+    // Every uniform prompt below 0.15 mean: nothing on the torso is being read
+    // as a uniform, whatever the best single phrase says.
     const decision = evaluateUniformDecision({
-      probs: [0.75, 0.02, 0.01, 0.0733, 0.0733, 0.0734],
+      probs: [0.3, 0.01, 0.01, 0.17, 0.17, 0.17, 0.17],
       positiveIdx: [0, 1, 2],
       color: GREY,
     });
-    expect(decision.confidence).toBeCloseTo(0.75, 5);
-    expect(decision.meanPositive).toBeLessThan(0.3);
+    expect(decision.meanPositive).toBeLessThan(0.15);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
