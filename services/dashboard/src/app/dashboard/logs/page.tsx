@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { TableSkeleton } from "@/components/Skeleton";
 import {
   Calendar,
   CheckCircle2,
@@ -338,8 +339,9 @@ export default function LogsPage() {
             Access Logs
           </h1>
           <p className="text-surface-500 font-medium text-sm mt-1">
-            {logs.length} events in selected period · {entriesToday.total} entered today (
-            {entriesToday.students} students, {entriesToday.guests} guests)
+            {loading
+              ? "Loading events…"
+              : `${logs.length} events in selected period · ${entriesToday.total} entered today (${entriesToday.students} students, ${entriesToday.guests} guests)`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -490,7 +492,7 @@ export default function LogsPage() {
       {/* Logs */}
       <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
         {loading ? (
-          <div className="p-12 text-center text-surface-500 font-medium">Loading...</div>
+          <TableSkeleton rows={8} cols={7} />
         ) : visibleLogs.length === 0 ? (
           <div className="p-16 flex flex-col items-center justify-center text-center">
             <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">

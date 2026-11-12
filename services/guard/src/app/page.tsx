@@ -1061,12 +1061,29 @@ export default function GuardPage() {
     );
   }
 
+  // Draw the station shell straight away and fill it in, rather than showing a
+  // spinner on an empty page.
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-surface-50 flex items-center justify-center p-4">
-        <div className="glass-card p-8 text-center">
-          <div className="w-10 h-10 mx-auto mb-4 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-          <p className="text-surface-700 font-bold">Checking Guard Station session...</p>
+      <div
+        className="min-h-screen bg-surface-950 flex flex-col"
+        role="status"
+        aria-label="Checking Guard Station session"
+      >
+        <div className="mx-auto flex w-full max-w-[1440px] items-center gap-3 px-4 py-3.5 sm:px-6">
+          <div className="skeleton h-11 w-11 rounded-2xl opacity-10" />
+          <div className="space-y-2">
+            <div className="skeleton h-3.5 w-36 rounded-full opacity-10" />
+            <div className="skeleton h-2.5 w-28 rounded-full opacity-10" />
+          </div>
+          <div className="skeleton ml-auto h-9 w-64 rounded-xl opacity-10" />
+        </div>
+        <div className="relative flex-1 bg-surface-50 p-4 sm:rounded-t-[26px] sm:p-6">
+          <div className="mx-auto w-full max-w-[1440px] space-y-4">
+            <div className="skeleton h-40 rounded-2xl" />
+            <div className="skeleton h-52 rounded-2xl" />
+            <div className="skeleton h-16 rounded-2xl" />
+          </div>
         </div>
       </div>
     );

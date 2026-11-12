@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { Skeleton } from "@/components/Skeleton";
 import {
   Activity,
   Camera,
@@ -174,8 +175,24 @@ export default function HealthPage() {
 
       {/* The kiosk */}
       {loading ? (
-        <div className="bg-white rounded-2xl shadow-sm border border-surface-200 p-12 text-center text-surface-500 font-medium">
-          Loading...
+        <div
+          className="bg-white rounded-2xl shadow-sm border border-surface-200 p-6"
+          role="status"
+          aria-label="Loading kiosk status"
+        >
+          <div className="flex items-start gap-4">
+            <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-32 rounded-full" />
+              <Skeleton className="h-3 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-6 w-20 rounded-full" />
+          </div>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-3.5 w-40 rounded-full" />
+            ))}
+          </div>
         </div>
       ) : !live ? (
         <div className="bg-white rounded-2xl shadow-sm border border-surface-200 p-16 flex flex-col items-center justify-center text-center">

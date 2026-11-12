@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { useToast } from "@/components/ToastProvider";
+import { FormSkeleton } from "@/components/Skeleton";
 import { Settings, Save, CheckCircle2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 
 // ─── Types ──────────────────────────────────────────────────
@@ -210,7 +211,7 @@ export default function SettingsPage() {
       </div>
 
       {loading ? (
-        <div className="text-center text-surface-500 font-medium py-12">Loading settings...</div>
+        <FormSkeleton sections={3} />
       ) : (
         <div className="space-y-8">
           {/* ─── 1. Gate & Recognition ─── */}

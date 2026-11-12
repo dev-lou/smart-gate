@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { ToastProvider } from "@/components/ToastProvider";
+import { Skeleton } from "@/components/Skeleton";
 import {
   LayoutDashboard,
   Users,
@@ -157,12 +158,45 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     router.push("/login");
   };
 
+  // The session check draws the real shell with placeholder content, so the
+  // rail and panel are already in place when the app appears.
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-surface-50 flex items-center justify-center p-4">
-        <div className="glass-card p-8 text-center">
-          <div className="w-10 h-10 mx-auto mb-4 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-          <p className="text-surface-700 font-bold">Checking session...</p>
+      <div
+        className="min-h-screen bg-surface-950 flex"
+        role="status"
+        aria-label="Starting the dashboard"
+      >
+        <div className="hidden w-[272px] shrink-0 flex-col gap-3 p-4 lg:flex">
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-11 w-11 rounded-2xl opacity-10" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-3.5 w-24 rounded-full opacity-10" />
+              <Skeleton className="h-2.5 w-16 rounded-full opacity-10" />
+            </div>
+          </div>
+          <div className="mt-6 space-y-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-9 w-full rounded-xl opacity-10" />
+            ))}
+          </div>
+          <div className="mt-auto">
+            <Skeleton className="h-14 w-full rounded-2xl opacity-10" />
+          </div>
+        </div>
+
+        <div className="relative flex-1 bg-surface-50 lg:rounded-l-[26px]">
+          <div className="h-16 border-b border-surface-200/60 bg-white/80 lg:rounded-tl-[26px]" />
+          <div className="p-4 sm:p-6 lg:p-8">
+            <Skeleton className="h-8 w-52 rounded-xl" />
+            <Skeleton className="mt-2 h-3.5 w-72 rounded-full" />
+            <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-28 rounded-2xl" />
+              ))}
+            </div>
+            <Skeleton className="mt-6 h-72 rounded-2xl" />
+          </div>
         </div>
       </div>
     );

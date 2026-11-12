@@ -1,5 +1,6 @@
 "use client";
 
+import { ListSkeleton, TableSkeleton } from "@/components/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
@@ -131,7 +132,7 @@ export default function StudentsPage() {
 
   // ─── Guests (guard app + admin both register here) ───
   const [guests, setGuests] = useState<Guest[]>([]);
-  const [guestsLoading, setGuestsLoading] = useState(false);
+  const [guestsLoading, setGuestsLoading] = useState(true);
   const [guestDeleting, setGuestDeleting] = useState<Guest | null>(null);
   /** School-ID QR shown to the student: generated from the ID on their card. */
   const [qrStudent, setQrStudent] = useState<Student | null>(null);
@@ -793,7 +794,9 @@ export default function StudentsPage() {
             Students
           </h1>
           <p className="text-surface-500 font-medium text-sm mt-1">
-            {students.length} enrolled · {activeCount} active — manage profiles & access
+            {loading
+              ? "Loading the roster…"
+              : `${students.length} enrolled · ${activeCount} active — manage profiles & access`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -818,8 +821,16 @@ export default function StudentsPage() {
       <div className="flex gap-1.5 bg-white border border-surface-200 rounded-xl p-1 self-start mb-6 w-max max-w-full overflow-x-auto">
         {(
           [
-            { id: "students", label: `Students (${students.length})` },
-            { id: "guests", label: `Guests (${guests.length})` },
+            // Counts stay off the labels until the data is in; a zero that
+            // nobody has fetched yet reads as "no guests".
+            {
+              id: "students",
+              label: loading ? "Students" : `Students (${students.length})`,
+            },
+            {
+              id: "guests",
+              label: guestsLoading ? "Guests" : `Guests (${guests.length})`,
+            },
           ] as const
         ).map((t) => (
           <button
@@ -876,7 +887,7 @@ export default function StudentsPage() {
           {/* Table */}
           <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
             {loading ? (
-              <div className="p-12 text-center text-surface-500 font-medium">Loading...</div>
+              <TableSkeleton rows={7} cols={7} />
             ) : filtered.length === 0 ? (
               <div className="p-16 flex flex-col items-center justify-center text-center">
                 <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">
@@ -1042,7 +1053,7 @@ export default function StudentsPage() {
       {personTab === "guests" && (
         <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
           {guestsLoading ? (
-            <div className="p-12 text-center text-surface-500 font-medium">Loading...</div>
+            <ListSkeleton rows={2} />
           ) : guests.length === 0 ? (
             <div className="p-16 flex flex-col items-center justify-center text-center">
               <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">

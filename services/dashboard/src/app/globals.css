@@ -91,6 +91,9 @@
 
 ::-webkit-scrollbar {
   width: 4px;
+  /* Wide tables scroll sideways; without a height the bar is invisible and the
+     cut-off column looks like missing data. */
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -100,6 +103,37 @@
 ::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.3);
   border-radius: 2px;
+}
+
+/* ─── Skeletons ───────────────────────────────────────────────
+   Placeholders that hold the page's shape while data loads, so nothing jumps
+   when it arrives and the operator can already see where things will be. */
+@keyframes skeleton-sheen {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.skeleton {
+  background-color: #e9eef5;
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.85) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 60% 100%;
+  animation: skeleton-sheen 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }
 
 /* School-ID QR card: print the code, not the dashboard around it. */
