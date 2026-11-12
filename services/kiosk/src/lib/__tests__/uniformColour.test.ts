@@ -36,6 +36,18 @@ const GREY: GarmentColorStats = {
 /** A plain grey t-shirt: right colour, right lightness, no black collar. */
 const GREY_TEE: GarmentColorStats = { ...GREY, darkTrimFraction: 0 };
 
+/**
+ * Grey and trimmed, but not glowing evidence: just over the pass lines. Used for
+ * the tests that exercise CLIP's veto, which strong pixels are allowed to
+ * overrule.
+ */
+const WEAK_PIXELS: GarmentColorStats = {
+  neutralFraction: 0.7,
+  meanSaturation: 0.2,
+  meanLuma: 0.55,
+  darkTrimFraction: 0.02,
+};
+
 // The prescribed uniform is a light grey polo and the grey varies between
 // uniforms, so the guard must key on "grey", never on one shade.
 describe("garmentColorStats", () => {
@@ -265,11 +277,30 @@ describe("evaluateUniformDecision", () => {
     expect(decision.reason).toBe("pass");
   });
 
+  it("passes the uniform when the pixels are unambiguous, even if CLIP says navy", () => {
+    // Reported from the gate: the prescribed uniform photographs blue-grey and
+    // CLIP answers "navy blue polo shirt" (0.62) over every grey prompt (0.21).
+    // Saturation is what separates them — navy measures ~0.8, this uniform 0.17
+    // — so strong pixel evidence wins outright.
+    const decision = evaluateUniformDecision({
+      probs: [0.21, 0.1, 0.07, 0.62],
+      positiveIdx: [0, 1, 2],
+      color: {
+        neutralFraction: 0.95,
+        meanSaturation: 0.17,
+        meanLuma: 0.55,
+        darkTrimFraction: 0.12,
+      },
+    });
+    expect(decision.ok).toBe(true);
+    expect(decision.reason).toBe("pass");
+  });
+
   it("refuses when the model is sure it is looking at plain clothes", () => {
     const decision = evaluateUniformDecision({
       probs: [0.05, 0.03, 0.02, 0.7, 0.1, 0.06, 0.04],
       positiveIdx: [0, 1, 2],
-      color: GREY,
+      color: WEAK_PIXELS,
     });
     expect(decision.bestNegative).toBeGreaterThan(0.45);
     expect(decision.ok).toBe(false);
@@ -278,20 +309,35 @@ describe("evaluateUniformDecision", () => {
 
   it("refuses when a plain-clothes prompt wins decisively", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.3, 0.01, 0.6, 0.03, 0.03, 0.03],
+      probs: [0.2, 0.02, 0.7, 0.04, 0.02, 0.02],
       positiveIdx: POSITIVE_IDX,
-      color: GREY,
+      color: WEAK_PIXELS,
     });
-    expect(decision.confidence).toBeCloseTo(0.3, 5);
+    expect(decision.confidence).toBeCloseTo(0.2, 5);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
 
+  it("does not let a colour prompt veto the uniform", () => {
+    // CLIP calls the blue-grey uniform "navy blue polo shirt" at 0.62 while the
+    // grey prompts sit at 0.24 and under. Colour is measured in pixels, so that
+    // prompt is not allowed to veto; the garment prompts (hoodie here) still
+    // can.
+    const decision = evaluateUniformDecision({
+      probs: [0.24, 0.1, 0.06, 0.62, 0.12],
+      positiveIdx: [0, 1, 2],
+      color: WEAK_PIXELS,
+      vetoIdx: [4],
+    });
+    expect(decision.bestNegative).toBeCloseTo(0.12, 5);
+    expect(decision.ok).toBe(true);
+  });
+
   it("refuses a grey jersey when the model reads it as a hoodie", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.15, 0.15, 0.15, 0.55],
+      probs: [0.15, 0.15, 0.15, 0.72],
       positiveIdx: [0, 1, 2],
-      color: GREY,
+      color: WEAK_PIXELS,
     });
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");

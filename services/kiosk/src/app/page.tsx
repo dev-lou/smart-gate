@@ -18,6 +18,7 @@ import {
   initFaceDetector,
   initFaceRecognizer,
   isFaceDetectorLoaded,
+  isFaceRecognizerLoaded,
   detectFaces,
   detectFacesFromCanvas,
   getFaceEmbedding,
@@ -917,16 +918,6 @@ export default function KioskPage() {
 
       if (!faceDetectorLoaded) {
         setStatusMessage("⚠️ Face detector failed to load");
-        // Keep trying in the background. A failed first download used to leave
-        // every student without a template until someone reloaded the
-        // terminal by hand — the gate then denied everyone, silently.
-        const retryTimer: ReturnType<typeof setInterval> = setInterval(async () => {
-          const recovered = await initFaceDetector().catch(() => false);
-          if (!recovered) return;
-          clearInterval(retryTimer);
-          console.log("[Kiosk] Face detector recovered — rebuilding student templates");
-          void refreshEnrolledFaces();
-        }, 15000);
         setTimeout(() => setKioskState("ready"), 2000);
       }
 
@@ -935,6 +926,22 @@ export default function KioskPage() {
 
       if (!recognizerLoaded) {
         console.warn("Face recognizer not available, running in detection-only mode");
+      }
+
+      // Both halves are needed to turn an enrollment photo into a template, and
+      // a missing one used to leave every student unrecognisable until someone
+      // reloaded the terminal by hand. Keep trying, then rebuild the roster.
+      if (!faceDetectorLoaded || !recognizerLoaded) {
+        const retryTimer: ReturnType<typeof setInterval> = setInterval(async () => {
+          const [detectorReady, recognizerReady] = await Promise.all([
+            initFaceDetector().catch(() => false),
+            initFaceRecognizer().catch(() => false),
+          ]);
+          if (!detectorReady || !recognizerReady) return;
+          clearInterval(retryTimer);
+          console.log("[Kiosk] Face models recovered — rebuilding student templates");
+          void refreshEnrolledFaces();
+        }, 15000);
       }
 
       // 1b. Uniform model — the CLIP zero-shot torso reader for the dress check.
@@ -2538,6 +2545,13 @@ export default function KioskPage() {
         console.warn("[Kiosk] Face detector unavailable — student templates not rebuilt");
         return;
       }
+      // Reading a face is only half of it: without the ArcFace worker a clean
+      // detection still produces no embedding, so nothing is stored and the
+      // student stays unrecognisable.
+      if (!(await initFaceRecognizer().catch(() => false))) {
+        console.warn("[Kiosk] Face recognizer unavailable — student templates not rebuilt");
+        return;
+      }
 
       const students = await getActiveStudents();
       if (students.length === 0) return;
@@ -3840,6 +3854,22 @@ export default function KioskPage() {
               <span className="font-mono font-bold text-surface-900">{fps}</span>
             </div>
             <div className="flex justify-between">
+              <span className="text-surface-500">Face detector</span>
+              <span
+                className={`font-bold ${isFaceDetectorLoaded() ? "text-green-600" : "text-amber-600"}`}
+              >
+                {isFaceDetectorLoaded() ? "READY" : "NOT LOADED"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-surface-500">Face recognizer</span>
+              <span
+                className={`font-bold ${isFaceRecognizerLoaded() ? "text-green-600" : "text-amber-600"}`}
+              >
+                {isFaceRecognizerLoaded() ? "READY" : "NOT LOADED"}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-surface-500">Camera</span>
               <span className={`font-bold ${cameraDown ? "text-amber-600" : "text-green-600"}`}>
                 {cameraDown ? "OFF" : "OK"}
@@ -3909,9 +3939,9 @@ export default function KioskPage() {
                 recognized
               </div>
               <p className="text-xs leading-relaxed">
-                {isFaceDetectorLoaded()
+                {isFaceDetectorLoaded() && isFaceRecognizerLoaded()
                   ? "No face was detected in the enrollment photo, so no biometric template exists. These students will always be denied. Re-enroll them at the Guard Station with a clear, well-lit, front-facing photo."
-                  : "The face detector has not loaded, so no photo could be read and no template exists. These students will always be denied. Check this terminal's connection — templates rebuild themselves once the detector loads. Re-enrolling is not the fix here."}
+                  : `The ${isFaceDetectorLoaded() ? "face recognizer" : "face detector"} has not loaded, so no photo could be read and no template exists. These students will always be denied. Check this terminal's connection — templates rebuild themselves once it loads. Re-enrolling is not the fix here.`}
               </p>
               <p className="text-xs font-semibold">{enrollmentHealth.missing.join(", ")}</p>
             </div>

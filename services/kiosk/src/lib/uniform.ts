@@ -102,10 +102,23 @@ const LOGIT_SCALE = 100;
  * overrules them when it is CONFIDENT the garment is plain clothes: the best
  * plain-clothes prompt well above water and well ahead of every uniform prompt.
  */
-export const CONFIDENT_PLAIN_CLOTHES = 0.45;
+export const CONFIDENT_PLAIN_CLOTHES = 0.6;
 
 /** How far ahead of the best uniform prompt that confident read must be. */
-export const CONFIDENT_PLAIN_CLOTHES_MARGIN = 0.2;
+export const CONFIDENT_PLAIN_CLOTHES_MARGIN = 0.35;
+
+/**
+ * Pixel evidence strong enough that CLIP does not get a vote at all.
+ *
+ * The prescribed uniform photographs blue-grey under indoor light, and CLIP
+ * answers "navy blue polo shirt" for it — a plain-clothes prompt, so the veto
+ * refused a student in a correct uniform. Saturation is the honest test for
+ * navy (a real navy polo measures ~0.8; this uniform measures ~0.17), so when
+ * the garment is clearly grey AND clearly has a dark neckline, the pixels win
+ * outright.
+ */
+export const STRONG_GREY_FRACTION = 0.75;
+export const STRONG_TRIM_FRACTION = 0.03;
 
 /**
  * Colour guard: a pixel counts as grey below this HSV saturation.
@@ -178,6 +191,12 @@ export interface SampleBox {
 let session: ort.InferenceSession | null = null;
 let promptEmbeds: Float32Array[] = [];
 let positiveIdx: number[] = [];
+/** Negative prompts that describe a garment, not a colour — the only ones
+ *  allowed to veto a read (see evaluateUniformDecision). */
+let vetoIndices: number[] = [];
+
+/** Words that make a prompt a colour claim rather than a garment claim. */
+const COLOUR_PROMPT = /\b(yellow|white|navy|blue|red|green|colou?red)\b/i;
 let loading: Promise<boolean> | null = null;
 
 // ─── Initialization ─────────────────────────────────────────
@@ -206,6 +225,9 @@ export async function initUniformDetector(): Promise<boolean> {
       // echoes it back, so a denial can't tell the student what it thought they
       // were wearing ("reads as a hoodie" reads like an accusation).
       positiveIdx = meta.positive;
+      vetoIndices = meta.prompts
+        .map((_, i) => i)
+        .filter((i) => !meta.positive.includes(i) && !COLOUR_PROMPT.test(meta.prompts[i]));
       promptEmbeds = meta.embeddings.map((e) => Float32Array.from(e));
 
       ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/";
@@ -490,6 +512,16 @@ export function evaluateUniformDecision(args: {
   probs: number[];
   positiveIdx: number[];
   color: GarmentColorStats;
+  /**
+   * Which prompts are allowed to veto. Defaults to every negative.
+   *
+   * The kiosk passes only the GARMENT negatives (t-shirt, hoodie, jacket,
+   * dress shirt) and leaves the colour ones out: the prescribed uniform
+   * photographs blue-grey, CLIP answers "navy blue polo shirt" for it, and a
+   * colour prompt must not overrule a saturation measurement that says 0.17
+   * where a real navy polo measures ~0.8.
+   */
+  vetoIdx?: number[];
 }): UniformDecision {
   const { probs, positiveIdx: positives, color } = args;
 
@@ -502,8 +534,10 @@ export function evaluateUniformDecision(args: {
   }
   const meanPositive = judged.length > 0 ? sumPositive / judged.length : 0;
 
+  const vetoCandidates = args.vetoIdx ?? probs.map((_, i) => i);
   let bestNegative = 0;
-  for (let i = 0; i < probs.length; i++) {
+  for (const i of vetoCandidates) {
+    if (i < 0 || i >= probs.length) continue;
     if (judged.includes(i)) continue;
     if (probs[i] > bestNegative) bestNegative = probs[i];
   }
@@ -521,8 +555,13 @@ export function evaluateUniformDecision(args: {
     return { ...scores, ok: false, reason: "garment" };
   }
   // Only now let CLIP veto, and only when it is sure it is looking at plain
-  // clothes rather than a uniform it does not have a good prompt for.
+  // clothes rather than a uniform it does not have a good prompt for — and
+  // never against strong pixel evidence, which is the measurement that holds
+  // up under this lighting.
+  const strongPixels =
+    color.neutralFraction >= STRONG_GREY_FRACTION && color.darkTrimFraction >= STRONG_TRIM_FRACTION;
   if (
+    !strongPixels &&
     bestNegative >= CONFIDENT_PLAIN_CLOTHES &&
     bestNegative - bestPositive >= CONFIDENT_PLAIN_CLOTHES_MARGIN
   ) {
@@ -650,7 +689,7 @@ export async function checkUniform(
     // colour and collar guards. The garment the negatives landed on is NOT
     // reported: naming it ("reads as a hoodie") told the student what the model
     // guessed they wore, which is not the terminal's business.
-    const decision = evaluateUniformDecision({ probs, positiveIdx, color });
+    const decision = evaluateUniformDecision({ probs, positiveIdx, color, vetoIdx: vetoIndices });
     const detail = decision.reason === "pass" ? DETAIL_PASS : DETAIL_NOT_IN_UNIFORM;
 
     // The numbers behind the verdict, for tuning on the tablet. Console only:

@@ -129,6 +129,17 @@ export function isFaceDetectorLoaded(): boolean {
   return faceDetector !== null;
 }
 
+/**
+ * True once the ArcFace worker can turn a face into an embedding.
+ *
+ * Separate from the detector on purpose: a photo can be read perfectly and
+ * still produce no template when this half is missing, which looks exactly
+ * like "no face in the photo" from the outside.
+ */
+export function isFaceRecognizerLoaded(): boolean {
+  return faceWorkerReady;
+}
+
 export async function initFaceRecognizer(): Promise<boolean> {
   if (faceWorkerReady) return true;
 
