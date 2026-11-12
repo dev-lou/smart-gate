@@ -251,36 +251,45 @@ describe("evaluateUniformDecision", () => {
     expect(decision.reason).toBe("pass");
   });
 
-  it("still refuses when no uniform prompt is even plausible", () => {
+  it("passes a grey uniform blouse the prompts under-rate", () => {
+    // The reported bug: a light grey collared blouse, worn correctly, whose
+    // best uniform prompt is 0.19 while "white polo" leads at 0.31. The pixels
+    // say grey garment with a dark neckline, and CLIP is not confident enough
+    // to overrule that.
     const decision = evaluateUniformDecision({
-      probs: [0.18, 0.12, 0.1, 0.2, 0.13, 0.12, 0.15],
+      probs: [0.19, 0.12, 0.09, 0.31, 0.1, 0.08, 0.11],
       positiveIdx: [0, 1, 2],
       color: GREY,
     });
-    expect(decision.confidence).toBeLessThan(0.25);
+    expect(decision.ok).toBe(true);
+    expect(decision.reason).toBe("pass");
+  });
+
+  it("refuses when the model is sure it is looking at plain clothes", () => {
+    const decision = evaluateUniformDecision({
+      probs: [0.05, 0.03, 0.02, 0.7, 0.1, 0.06, 0.04],
+      positiveIdx: [0, 1, 2],
+      color: GREY,
+    });
+    expect(decision.bestNegative).toBeGreaterThan(0.45);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
 
-  it("refuses a thin lead even when the winning prompt clears the threshold", () => {
-    // Defence in depth: with a peaked softmax these two numbers cannot both be
-    // that high, so this exercises the margin guard directly rather than a
-    // distribution worth seeing in the field. It must still refuse.
+  it("refuses when a plain-clothes prompt wins decisively", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.61, 0.01, 0.55, 0.01, 0.01],
+      probs: [0.3, 0.01, 0.6, 0.03, 0.03, 0.03],
       positiveIdx: POSITIVE_IDX,
       color: GREY,
     });
-    expect(decision.confidence).toBeCloseTo(0.61, 5);
+    expect(decision.confidence).toBeCloseTo(0.3, 5);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
 
-  it("refuses when the uniform prompts split the vote between them", () => {
-    // Three uniform prompts at 0.2 each sum to 0.6 — the old rule counted that
-    // as a pass. Split mass is not confidence.
+  it("refuses a grey jersey when the model reads it as a hoodie", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.2, 0.2, 0.2, 0.3, 0.05, 0.05],
+      probs: [0.15, 0.15, 0.15, 0.55],
       positiveIdx: [0, 1, 2],
       color: GREY,
     });
@@ -323,17 +332,16 @@ describe("evaluateUniformDecision", () => {
     expect(decision.reason).toBe("garment");
   });
 
-  it("refuses when the uniform prompts barely register", () => {
-    // Every uniform prompt below 0.15 mean: nothing on the torso is being read
-    // as a uniform, whatever the best single phrase says.
+  it("still passes when the prompt vote is spread but the pixels agree", () => {
+    // Spread mass is not a refusal: real reads split across paraphrases, and
+    // the grey garment with its dark collar is what the rule is looking for.
     const decision = evaluateUniformDecision({
-      probs: [0.3, 0.01, 0.01, 0.17, 0.17, 0.17, 0.17],
+      probs: [0.22, 0.18, 0.15, 0.3, 0.05, 0.05, 0.05],
       positiveIdx: [0, 1, 2],
       color: GREY,
     });
-    expect(decision.meanPositive).toBeLessThan(0.15);
-    expect(decision.ok).toBe(false);
-    expect(decision.reason).toBe("garment");
+    expect(decision.bestNegative).toBeLessThan(0.45);
+    expect(decision.ok).toBe(true);
   });
 
   it("passes when the prompts agree and the collar is there", () => {
@@ -346,13 +354,13 @@ describe("evaluateUniformDecision", () => {
     expect(decision.reason).toBe("pass");
   });
 
-  it("reports a garment failure before a colour failure", () => {
+  it("reports the colour failure first: the pixels are the reliable finding", () => {
     const decision = evaluateUniformDecision({
       probs: [0.35, 0.05, 0.5, 0.05, 0.05],
       positiveIdx: POSITIVE_IDX,
       color: { neutralFraction: 0, meanSaturation: 1, meanLuma: 0.6, darkTrimFraction: 0 },
     });
-    expect(decision.reason).toBe("garment");
+    expect(decision.reason).toBe("colour");
   });
 });
 

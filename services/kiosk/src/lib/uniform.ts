@@ -87,39 +87,25 @@ const CLIP_STD = [0.26862954, 0.26130258, 0.27577711];
 const LOGIT_SCALE = 100;
 
 /**
- * How sure the BEST single uniform prompt must be before entry is granted.
+ * CLIP's vote is a veto, not the decision.
  *
- * 0.70 was never reachable. Measured on the shipped encoder, with the shipped
- * prompts, on real grey garments (short-sleeved grey shirts, a grey polo):
+ * Measured on the shipped encoder with the shipped prompts, real grey garments
+ * scored 0.54, 0.34, 0.29 and 0.18 on the best uniform prompt — and plain
+ * clothes scored in the same band, with "white polo" winning outright on two of
+ * them. The ranking between paraphrases is not stable enough to decide, and
+ * demanding a fixed confidence refused correctly dressed students every time
+ * the uniform was not a polo (the prescribed uniform is also worn as a
+ * buttoned blouse, which the prompts do not describe).
  *
- *   grey shirt           best grey-polo prompt 0.54
- *   grey shirt           best grey-polo prompt 0.34
- *   grey shirt (second)  0.29
- *   grey polo (museum)   0.18
- *
- * A 14-way softmax over CLIP's cosine similarities simply does not peak that
- * hard: correct garments cluster at 0.25–0.55, and plain clothes land in the
- * same range. Keeping 0.70 refused every correctly dressed student while
- * adding nothing — the grey-pixel count and the dark collar are the two checks
- * that actually separate the uniform from other clothes.
- *
- * The prompt vote is now a sanity check: some uniform prompt must be plausible
- * (0.25) and must clearly be the winner (margin 0.08). Colour and collar decide.
+ * So the pixel measurements decide — they were measured, they are stable, and
+ * they are what actually separates the uniform from other clothes. CLIP only
+ * overrules them when it is CONFIDENT the garment is plain clothes: the best
+ * plain-clothes prompt well above water and well ahead of every uniform prompt.
  */
-export const MIN_UNIFORM_PROBABILITY = 0.25;
+export const CONFIDENT_PLAIN_CLOTHES = 0.45;
 
-/** How far ahead of the best negative prompt the uniform prompt must be. */
-export const MIN_UNIFORM_MARGIN = 0.08;
-
-/**
- * The uniform prompts must broadly agree, not just have one lucky winner.
- * Mean probability across the positive prompts. 0.30 was another unreachable
- * number: measured reads spread mass across paraphrases (0.54 / 0.31 / 0.10
- * averaged 0.32, but 0.34 / 0.08 / 0.05 averages 0.16 on the same garment in
- * other light). 0.15 still refuses a read where one phrase spikes and the
- * rest sit at zero.
- */
-export const MIN_POSITIVE_AGREEMENT = 0.15;
+/** How far ahead of the best uniform prompt that confident read must be. */
+export const CONFIDENT_PLAIN_CLOTHES_MARGIN = 0.2;
 
 /**
  * Colour guard: a pixel counts as grey below this HSV saturation.
@@ -524,16 +510,22 @@ export function evaluateUniformDecision(args: {
 
   const scores = { confidence: bestPositive, bestNegative, meanPositive };
 
-  if (bestPositive < MIN_UNIFORM_PROBABILITY || bestPositive - bestNegative < MIN_UNIFORM_MARGIN) {
-    return { ...scores, ok: false, reason: "garment" };
-  }
-  if (meanPositive < MIN_POSITIVE_AGREEMENT) {
-    return { ...scores, ok: false, reason: "garment" };
-  }
+  // Colour first: it is the clearest, most certain finding (a yellow polo is
+  // yellow whatever the prompts say), and it names the wrong-uniform log code.
   if (!isNeutralGarment(color)) {
     return { ...scores, ok: false, reason: "colour" };
   }
+  // Then the garment itself: grey but no dark neckline is a grey t-shirt or a
+  // hoodie, not the uniform.
   if (!hasDarkTrim(color)) {
+    return { ...scores, ok: false, reason: "garment" };
+  }
+  // Only now let CLIP veto, and only when it is sure it is looking at plain
+  // clothes rather than a uniform it does not have a good prompt for.
+  if (
+    bestNegative >= CONFIDENT_PLAIN_CLOTHES &&
+    bestNegative - bestPositive >= CONFIDENT_PLAIN_CLOTHES_MARGIN
+  ) {
     return { ...scores, ok: false, reason: "garment" };
   }
   return { ...scores, ok: true, reason: "pass" };
