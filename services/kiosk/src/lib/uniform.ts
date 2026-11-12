@@ -171,12 +171,13 @@ export const GREY_MAX_LUMA = 0.9;
 export const NEUTRAL_MIN_FRACTION = 0.6;
 
 /**
- * Share of the collar band that must be near-black for the trim to count.
- * The uniform's black collar, placket and buttons are far above this; a plain
- * t-shirt has nothing dark on it at all (shadows under the chin sit in the band
- * above the sample and do not reach it).
+ * Share of the collar band that must be dark for the trim to count.
+ *
+ * 0.012 refused uniforms whose collar is a thin dark edge rather than a solid
+ * band — the trim is there, just narrow. 0.006 still requires real dark pixels
+ * across the neckline; a plain t-shirt has none at all.
  */
-export const MIN_DARK_TRIM_FRACTION = 0.012;
+export const MIN_DARK_TRIM_FRACTION = 0.006;
 
 /**
  * Absolute and relative darkness of the trim, against the body it sits on.
@@ -198,7 +199,7 @@ const TRIM_MAX_LUMA_RATIO = 0.68;
  * the chest and stomach; the collar box over the neckline and placket.
  */
 export const BODY_SAMPLE_BOX = { x0: 0.26, y0: 0.34, x1: 0.74, y1: 0.86 };
-export const COLLAR_SAMPLE_BOX = { x0: 0.28, y0: 0.04, x1: 0.72, y1: 0.36 };
+export const COLLAR_SAMPLE_BOX = { x0: 0.28, y0: 0.02, x1: 0.72, y1: 0.42 };
 
 export interface SampleBox {
   x0: number;
@@ -282,12 +283,13 @@ export function isUniformModelLoaded(): boolean {
 /**
  * The torso band that actually contains the uniform.
  *
- * Starts just under the chin (a little above, to catch a collar), spans ~3x the
- * face width for the shoulders, and runs to the bottom of the frame — how much
- * torso fits on screen is decided by the camera, not by a fixed ratio. If the
- * person is standing so close that only a sliver of torso is visible, the band
- * is widened upward to include the head, giving the model a whole-person view
- * instead of a meaningless strip.
+ * Starts at the jawline — high enough that the collar is inside the band, which
+ * is where the neckline test looks — spans ~3x the face width for the
+ * shoulders, and runs to the bottom of the frame: how much torso fits on screen
+ * is decided by the camera, not by a fixed ratio. If the person is standing so
+ * close that only a sliver of torso is visible, the band is widened upward to
+ * include the head, giving the model a whole-person view instead of a
+ * meaningless strip.
  */
 export function torsoRegion(
   faceBbox: [number, number, number, number],
@@ -302,7 +304,11 @@ export function torsoRegion(
   const faceCentreX = (faceBbox[0] + faceBbox[2] / 2) * vw;
 
   const width = Math.min(vw, Math.max(faceW * 2.4, vw * 0.34));
-  let top = Math.max(0, faceTop + faceH * 0.85);
+  // Start at the jawline, not under the chin. At 0.85 the crop began at the
+  // collarbone, so the collar — the one thing the neckline test looks for — was
+  // above the sampled band and every student was refused for having no dark
+  // trim while wearing a collar.
+  let top = Math.max(0, faceTop + faceH * 0.6);
 
   // Too little torso in view to judge — back off to a head-and-shoulders framing.
   if (vh - top < vh * 0.25) top = Math.max(0, faceTop - faceH * 0.15);
