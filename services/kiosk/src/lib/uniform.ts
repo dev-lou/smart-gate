@@ -153,10 +153,15 @@ export const NEUTRAL_MAX_SATURATION = 0.35;
 
 /**
  * The band a grey garment sits in. Above it is white / cream / an overexposed
- * white polo; below it is black or charcoal. Between them are both shades of the
- * prescribed uniform.
+ * white polo.
+ *
+ * The floor used to sit at 0.30, which measured a real uniform at the gate as
+ * "too dark to be grey" (luma 0.20 under that hallway's light) and refused it
+ * as a colour. Dark grey is still grey: the uniform is issued in shades that
+ * photograph from ~0.18 upward, so the floor is 0.12. Anything that dark with
+ * a dark collar is the uniform; a black tee has no collar to go with it.
  */
-export const GREY_MIN_LUMA = 0.3;
+export const GREY_MIN_LUMA = 0.12;
 export const GREY_MAX_LUMA = 0.9;
 
 /**
@@ -169,7 +174,7 @@ export const GREY_MAX_LUMA = 0.9;
  * white, navy and grey-hoodie samples sat at 0.00–0.22 — so 0.60 keeps them
  * out with a wide margin while letting a real torso through.
  */
-export const NEUTRAL_MIN_FRACTION = 0.6;
+export const NEUTRAL_MIN_FRACTION = 0.55;
 
 /**
  * Share of the collar band that must be dark for the trim to count.

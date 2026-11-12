@@ -57,6 +57,15 @@ describe("garmentColorStats", () => {
     expect(isNeutralGarment(stats)).toBe(true);
   });
 
+  // Measured at the gate: a real uniform read luma 0.20 under that hallway's
+  // light and was refused as "too dark to be grey". Dark grey is still grey.
+  it("accepts the dark grey the uniform measures in a dim hallway", () => {
+    const stats = garmentColorStats(solid(58, 62, 76, 64));
+    expect(stats.meanLuma).toBeLessThan(0.3);
+    expect(stats.meanLuma).toBeGreaterThan(0.12);
+    expect(isNeutralGarment(stats)).toBe(true);
+  });
+
   it("accepts a darker grey polo just as readily", () => {
     const stats = garmentColorStats(solid(112, 112, 115, 64));
     expect(stats.neutralFraction).toBeCloseTo(1, 5);
@@ -120,13 +129,13 @@ describe("garmentColorStats", () => {
     expect(stats.neutralFraction).toBe(0);
   });
 
-  it("passes a torso with a lanyard or shadow in the sample box", () => {
+  it("passes a torso with a lanyard or an arm in the sample box", () => {
     // 40% of the box is something other than the grey garment — a lanyard, a
-    // shadow, a bit of background. Measured real grey clothing lands here once
+    // forearm, a bit of background. Measured real grey clothing lands here once
     // framing is imperfect; the garment is still obviously the grey uniform.
     const mixed = new Uint8ClampedArray(100 * 4);
     for (let i = 0; i < 100; i++) {
-      const [r, g, b] = i < 60 ? [198, 200, 203] : [40, 40, 45];
+      const [r, g, b] = i < 60 ? [198, 200, 203] : [205, 140, 110];
       mixed.set([r, g, b, 255], i * 4);
     }
     const stats = garmentColorStats(mixed);
