@@ -307,22 +307,22 @@ describe("evaluateUniformDecision", () => {
 
   it("refuses when the model is sure it is looking at plain clothes", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.05, 0.03, 0.02, 0.7, 0.1, 0.06, 0.04],
+      probs: [0.04, 0.02, 0.02, 0.88, 0.02, 0.01, 0.01],
       positiveIdx: [0, 1, 2],
       color: WEAK_PIXELS,
     });
-    expect(decision.bestNegative).toBeGreaterThan(0.45);
+    expect(decision.bestNegative).toBeGreaterThan(0.75);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
 
   it("refuses when a plain-clothes prompt wins decisively", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.2, 0.02, 0.7, 0.04, 0.02, 0.02],
+      probs: [0.12, 0.02, 0.8, 0.03, 0.02, 0.01],
       positiveIdx: POSITIVE_IDX,
       color: WEAK_PIXELS,
     });
-    expect(decision.confidence).toBeCloseTo(0.2, 5);
+    expect(decision.confidence).toBeCloseTo(0.12, 5);
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("garment");
   });
@@ -344,7 +344,7 @@ describe("evaluateUniformDecision", () => {
 
   it("refuses a grey jersey when the model reads it as a hoodie", () => {
     const decision = evaluateUniformDecision({
-      probs: [0.15, 0.15, 0.15, 0.72],
+      probs: [0.05, 0.04, 0.03, 0.86],
       positiveIdx: [0, 1, 2],
       color: WEAK_PIXELS,
     });

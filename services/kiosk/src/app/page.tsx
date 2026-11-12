@@ -3718,6 +3718,20 @@ export default function KioskPage() {
                             : "Step into this oval"}
                     </p>
                   )}
+                  {/* Why the dress check said no, in numbers. Without it a
+                      refusal is unfalsifiable: the student sees one neutral
+                      sentence and the gate cannot be diagnosed on the spot. */}
+                  {phase === "denied" &&
+                    lastUniformRead &&
+                    (denyCode === "NO_UNIFORM" || denyCode === "WRONG_UNIFORM") && (
+                      <p className="mt-1 font-mono text-[9px] sm:text-[10px] leading-tight opacity-70">
+                        read: {lastUniformRead.reason} · grey{" "}
+                        {lastUniformRead.greyFraction.toFixed(2)} · sat{" "}
+                        {lastUniformRead.saturation.toFixed(2)} · luma{" "}
+                        {lastUniformRead.luma.toFixed(2)} · trim{" "}
+                        {lastUniformRead.darkTrim.toFixed(3)}
+                      </p>
+                    )}
                 </div>
               </div>
             );

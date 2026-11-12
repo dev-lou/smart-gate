@@ -119,13 +119,14 @@ const LOGIT_SCALE = 100;
  *
  * So the pixel measurements decide — they were measured, they are stable, and
  * they are what actually separates the uniform from other clothes. CLIP only
- * overrules them when it is CONFIDENT the garment is plain clothes: the best
- * plain-clothes prompt well above water and well ahead of every uniform prompt.
+ * overrules them on a near-certain plain-clothes read — 0.75 and half the
+ * probability mass ahead — because the cost of the opposite mistake is a
+ * correctly dressed student refused at the gate every morning.
  */
-export const CONFIDENT_PLAIN_CLOTHES = 0.6;
+export const CONFIDENT_PLAIN_CLOTHES = 0.75;
 
 /** How far ahead of the best uniform prompt that confident read must be. */
-export const CONFIDENT_PLAIN_CLOTHES_MARGIN = 0.35;
+export const CONFIDENT_PLAIN_CLOTHES_MARGIN = 0.5;
 
 /**
  * Pixel evidence strong enough that CLIP does not get a vote at all.
