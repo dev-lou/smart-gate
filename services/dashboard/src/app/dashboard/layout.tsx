@@ -379,26 +379,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </aside>
 
         {/* ─── Main: the white page, with a lit seam against the rail ─── */}
-        <div className="relative flex-1 min-w-0 flex flex-col bg-surface-50 lg:rounded-l-[26px] lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85),inset_1px_0_0_rgba(255,255,255,0.9)]">
-          {/* The seam: a lit indigo spine with a white hairline beside it,
-              clipped to the panel's rounded corner. */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-40 hidden overflow-hidden lg:block lg:rounded-l-[26px]"
-          >
-            <div className="absolute inset-y-0 left-0 w-[3px] bg-primary-500/60" />
-            <div className="absolute inset-y-0 left-[3px] w-px bg-white/80" />
-          </div>
-
+        {/* The edge is the panel's own left border, not an overlay: a border
+            curves with the rounded corner and keeps running past the sticky
+            topbar, which sat on top of the old strip and cut it off. */}
+        <div className="relative flex-1 min-w-0 flex flex-col bg-surface-50 lg:rounded-l-[26px] lg:border-l-[3px] lg:border-primary-500/60 lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85),inset_1px_0_0_rgba(255,255,255,0.9)]">
           {/* Topbar. Opaque on purpose: a translucent, backdrop-blurred bar
               samples the dark rail beside it and smears a dark band over the
-              panel's edge once it sticks. It carries the seam itself so the
-              spine stays unbroken while scrolling. */}
-          <header className="relative h-16 bg-white border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30 lg:rounded-tl-[26px]">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0 hidden w-[3px] bg-primary-500/60 lg:block"
-            />
+              panel's edge once it sticks. Rounded to match the border curve
+              so the corner still reads while it is pinned. */}
+          <header className="relative h-16 bg-white border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30 lg:rounded-tl-[23px]">
             <div className="flex items-center gap-2 text-surface-500 min-w-0">
               <button
                 onClick={() => setSidebarOpen(true)}
