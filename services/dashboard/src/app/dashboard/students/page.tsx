@@ -885,7 +885,7 @@ export default function StudentsPage() {
           </div>
 
           {/* Table */}
-          <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-x-auto">
             {loading ? (
               <TableSkeleton rows={7} cols={7} />
             ) : filtered.length === 0 ? (

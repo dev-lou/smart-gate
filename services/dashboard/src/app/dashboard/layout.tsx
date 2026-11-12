@@ -206,7 +206,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <ToastProvider>
       {/* The dark rail is the page background, so the rounded white panel has
           something to sit on rather than a hard square join. */}
-      <div className="min-h-screen bg-surface-950 flex">
+      <div className="h-[100dvh] overflow-hidden bg-surface-950 flex">
         {/* ─── Mobile sidebar scrim ─── */}
         {sidebarOpen && (
           <div
@@ -379,39 +379,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </aside>
 
         {/* ─── Main: the white page, with a lit seam against the rail ─── */}
-        {/* The edge is the panel's own left border, not an overlay: a border
-            curves with the rounded corner and keeps running past the sticky
-            topbar, which sat on top of the old strip and cut it off. */}
-        <div className="relative flex-1 min-w-0 flex flex-col bg-surface-50 lg:rounded-l-[26px] lg:border-l-[3px] lg:border-primary-500/60 lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85),inset_1px_0_0_rgba(255,255,255,0.9)]">
-          {/* Topbar. Opaque on purpose: a translucent, backdrop-blurred bar
+        {/* The panel is a framed workspace: it scrolls inside itself, so the
+            dark page stays visible around its rounded corner at every scroll
+            depth. The edge is the panel's own border, which follows the curve
+            and is never covered by the sticky topbar. */}
+        <div className="relative flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-50 lg:my-3 lg:mr-3 lg:rounded-[26px] lg:border-l-[3px] lg:border-primary-500/60 lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85)]">
+          <div className="flex-1 overflow-y-auto overscroll-contain">
+            {/* Topbar. Opaque on purpose: a translucent, backdrop-blurred bar
               samples the dark rail beside it and smears a dark band over the
-              panel's edge once it sticks. Rounded to match the border curve
-              so the corner still reads while it is pinned. */}
-          <header className="relative h-16 bg-white border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30 lg:rounded-tl-[23px]">
-            <div className="flex items-center gap-2 text-surface-500 min-w-0">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="p-2 -ml-1 rounded-xl text-surface-600 hover:bg-surface-100 transition-colors lg:hidden shrink-0"
-                aria-label="Open menu"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <ShieldCheck className="w-4 h-4 text-primary-500 shrink-0" />
-              <span
-                className="text-xs font-bold uppercase tracking-widest truncate"
-                title={schoolName}
-              >
-                {schoolName} — Smart Gate Management
-              </span>
-            </div>
-            <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 shrink-0">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="hidden sm:inline">System Online</span>
-              <span className="sm:hidden">Online</span>
-            </div>
-          </header>
+              panel's edge once it sticks. */}
+            <header className="relative h-16 bg-white border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30">
+              <div className="flex items-center gap-2 text-surface-500 min-w-0">
+                <button
+                  onClick={() => setSidebarOpen(true)}
+                  className="p-2 -ml-1 rounded-xl text-surface-600 hover:bg-surface-100 transition-colors lg:hidden shrink-0"
+                  aria-label="Open menu"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+                <ShieldCheck className="w-4 h-4 text-primary-500 shrink-0" />
+                <span
+                  className="text-xs font-bold uppercase tracking-widest truncate"
+                  title={schoolName}
+                >
+                  {schoolName} — Smart Gate Management
+                </span>
+              </div>
+              <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 shrink-0">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="hidden sm:inline">System Online</span>
+                <span className="sm:hidden">Online</span>
+              </div>
+            </header>
 
-          <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">{children}</main>
+            <main className="p-4 sm:p-6 lg:p-8 overflow-x-hidden">{children}</main>
+          </div>
         </div>
       </div>
     </ToastProvider>
