@@ -19,8 +19,13 @@
 }
 
 @layer components {
+  /* Panels are solid and softly lifted, matching the rail's rounded, lit
+     edge instead of the old translucent blur. */
   .glass-card {
-    @apply bg-white/80 backdrop-blur-xl border border-surface-200/50 shadow-sm rounded-2xl;
+    @apply bg-white border border-surface-200/70 rounded-2xl;
+    box-shadow:
+      0 1px 2px rgba(2, 6, 23, 0.04),
+      0 18px 40px -24px rgba(2, 6, 23, 0.25);
   }
 
   .btn-primary {

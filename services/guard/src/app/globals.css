@@ -44,6 +44,16 @@
   }
 }
 
+/* Horizontal tab strips scroll on narrow screens; the bar itself would only
+   add a grey line under the tabs, so hide it. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Toast slide-in animation */
 @keyframes toast-in {
   from {
