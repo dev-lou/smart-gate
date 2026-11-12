@@ -82,7 +82,16 @@ const FACE_DETECTOR_MODEL = `${MODEL_BASE_URL}/face_detector/blaze_face_short_ra
 const ONNX_MODEL_URL = "https://huggingface.co/WePrompt/buffalo_sc/resolve/main/w600k_mbf.onnx";
 
 let faceDetector: FaceDetector | null = null;
-let modelLoading = false;
+/**
+ * The in-flight load, shared by every caller.
+ *
+ * This used to be a boolean, and a second caller was told `false` while the
+ * first was still downloading. Boot asks for the detector and template
+ * building asks again moments later; the second call got `false`, so the whole
+ * roster was processed with no detector, every photo "contained no face", and
+ * every student ended up without a biometric template.
+ */
+let detectorLoad: Promise<boolean> | null = null;
 let faceWorkerReady = false;
 
 /**
@@ -94,22 +103,30 @@ let faceWorkerReady = false;
 
 export async function initFaceDetector(): Promise<boolean> {
   if (faceDetector) return true;
-  if (modelLoading) return false;
-  modelLoading = true;
+  if (detectorLoad) return detectorLoad;
 
-  try {
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm",
-    );
+  detectorLoad = (async () => {
+    try {
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm",
+      );
 
-    faceDetector = await FaceDetector.createFromModelPath(vision, FACE_DETECTOR_MODEL);
-    modelLoading = false;
-    return true;
-  } catch (err) {
-    console.error("Failed to load face detector:", err);
-    modelLoading = false;
-    return false;
-  }
+      faceDetector = await FaceDetector.createFromModelPath(vision, FACE_DETECTOR_MODEL);
+      return true;
+    } catch (err) {
+      console.error("Failed to load face detector:", err);
+      return false;
+    } finally {
+      detectorLoad = null;
+    }
+  })();
+
+  return detectorLoad;
+}
+
+/** True once the MediaPipe detector is actually ready to read photos. */
+export function isFaceDetectorLoaded(): boolean {
+  return faceDetector !== null;
 }
 
 export async function initFaceRecognizer(): Promise<boolean> {

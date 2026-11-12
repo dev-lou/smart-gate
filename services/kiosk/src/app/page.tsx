@@ -17,6 +17,7 @@ import {
   AMBIGUOUS_GAP,
   initFaceDetector,
   initFaceRecognizer,
+  isFaceDetectorLoaded,
   detectFaces,
   detectFacesFromCanvas,
   getFaceEmbedding,
@@ -916,6 +917,16 @@ export default function KioskPage() {
 
       if (!faceDetectorLoaded) {
         setStatusMessage("⚠️ Face detector failed to load");
+        // Keep trying in the background. A failed first download used to leave
+        // every student without a template until someone reloaded the
+        // terminal by hand — the gate then denied everyone, silently.
+        const retryTimer: ReturnType<typeof setInterval> = setInterval(async () => {
+          const recovered = await initFaceDetector().catch(() => false);
+          if (!recovered) return;
+          clearInterval(retryTimer);
+          console.log("[Kiosk] Face detector recovered — rebuilding student templates");
+          void refreshEnrolledFaces();
+        }, 15000);
         setTimeout(() => setKioskState("ready"), 2000);
       }
 
@@ -2520,6 +2531,14 @@ export default function KioskPage() {
     photoProcessingRef.current = true;
 
     try {
+      // No detector, no templates. Without this guard every photo quietly
+      // reads as "no face" and the whole roster is filed as unrecognisable —
+      // the operator panel then blames the enrollment photos.
+      if (!(await initFaceDetector().catch(() => false))) {
+        console.warn("[Kiosk] Face detector unavailable — student templates not rebuilt");
+        return;
+      }
+
       const students = await getActiveStudents();
       if (students.length === 0) return;
 
@@ -3890,9 +3909,9 @@ export default function KioskPage() {
                 recognized
               </div>
               <p className="text-xs leading-relaxed">
-                No face was detected in the enrollment photo, so no biometric template exists. These
-                students will always be denied. Re-enroll them at the Guard Station with a clear,
-                well-lit, front-facing photo.
+                {isFaceDetectorLoaded()
+                  ? "No face was detected in the enrollment photo, so no biometric template exists. These students will always be denied. Re-enroll them at the Guard Station with a clear, well-lit, front-facing photo."
+                  : "The face detector has not loaded, so no photo could be read and no template exists. These students will always be denied. Check this terminal's connection — templates rebuild themselves once the detector loads. Re-enrolling is not the fix here."}
               </p>
               <p className="text-xs font-semibold">{enrollmentHealth.missing.join(", ")}</p>
             </div>
