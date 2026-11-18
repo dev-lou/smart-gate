@@ -1,0 +1,316 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AlertTriangle, ArrowRight, Eye, EyeOff } from "lucide-react";
+
+/**
+ * Sign-in for the guard station.
+ *
+ * Same shell as the admin console — one product, two doors — with the artwork
+ * swapped from the gate the student walks through to the badge the guard carries.
+ */
+export function GuardLoginView({
+  email,
+  password,
+  error,
+  submitting,
+  demoEmail,
+  demoPassword,
+  onEmail,
+  onPassword,
+  onSubmit,
+  onFillDemo,
+}: {
+  email: string;
+  password: string;
+  error: string;
+  submitting: boolean;
+  demoEmail: string;
+  demoPassword: string;
+  onEmail: (value: string) => void;
+  onPassword: (value: string) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onFillDemo: () => void;
+}) {
+  const [reveal, setReveal] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
+  return (
+    <main className="min-h-screen bg-white lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(430px,510px)]">
+      {/* ─── The post ─────────────────────────────────────────── */}
+      <section className="relative isolate flex flex-col overflow-hidden bg-surface-950 text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.22]"
+          style={{
+            backgroundImage: "radial-gradient(rgba(255,255,255,0.85) 1px, transparent 1px)",
+            backgroundSize: "22px 22px",
+            maskImage: "radial-gradient(130% 100% at 18% 0%, #000 8%, transparent 68%)",
+            WebkitMaskImage: "radial-gradient(130% 100% at 18% 0%, #000 8%, transparent 68%)",
+          }}
+        />
+
+        <div className="pointer-events-none absolute bottom-24 right-0 top-0 hidden w-[56%] lg:block">
+          <BadgeArtwork />
+        </div>
+
+        <div className="relative flex min-h-[15rem] flex-1 flex-col px-6 pb-8 pt-7 sm:px-10 sm:pb-10 lg:min-h-screen lg:pt-10">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white p-1 ring-1 ring-white/15">
+              <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
+            </span>
+            <div className="leading-tight">
+              <p className="text-[13px] font-semibold tracking-tight text-white/90">
+                ISUFST · CICT
+              </p>
+              <p className="font-mono text-[9.5px] uppercase tracking-[0.22em] text-white/40">
+                Guard station
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-7 max-w-[26rem] sm:mt-14 lg:my-auto">
+            <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-indigo-300/85">
+              Enrollment terminal
+            </p>
+            <h1 className="mt-3 text-[clamp(2.6rem,5vw,4rem)] font-extrabold leading-[0.88] tracking-[-0.045em]">
+              Check in.
+              <br />
+              <span className="text-white/40">Log every pass.</span>
+            </h1>
+            <p className="mt-5 max-w-sm text-[13px] leading-relaxed text-white/50">
+              Renew a visitor's pass, enrol a new student, or take over the gate for a shift.
+            </p>
+
+            {/* On a phone the hero exists to brand the form, not to fill the
+                screen: the capability strip is desktop-only so the sign-in
+                fields are reachable without scrolling. */}
+            <dl className="mt-8 hidden grid-cols-3 gap-px overflow-hidden rounded-xl bg-white/10 ring-1 ring-white/10 sm:grid">
+              {[
+                { label: "Visitor passes", detail: "renew, not re-enrol" },
+                { label: "Enrollment", detail: "photo and QR" },
+                { label: "Gate control", detail: "manual override" },
+              ].map((item) => (
+                <div key={item.label} className="bg-surface-950/85 px-3 py-3.5">
+                  <dt className="text-[11px] font-semibold leading-tight text-white/80">
+                    {item.label}
+                  </dt>
+                  <dd className="mt-1 font-mono text-[9px] uppercase leading-tight tracking-[0.1em] text-white/35">
+                    {item.detail}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="mt-8 flex items-center justify-between gap-4 border-t border-white/10 pt-4 font-mono text-[9.5px] uppercase tracking-[0.16em] text-white/35 lg:mt-0">
+            <span>
+              {mounted
+                ? new Date().toLocaleDateString("en-PH", {
+                    weekday: "short",
+                    day: "2-digit",
+                    month: "short",
+                  })
+                : "—"}
+            </span>
+            <span className="text-right">Shift access only</span>
+          </div>
+        </div>
+      </section>
+
+      {/* ─── The form ─────────────────────────────────────────── */}
+      <section className="flex min-h-[34rem] items-center justify-center border-surface-200 bg-white px-5 py-12 sm:px-10 lg:min-h-screen lg:border-l">
+        <div className="sheet-rise w-full max-w-[24rem]">
+          <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-primary-600">
+            Guard sign in
+          </p>
+          <h2 className="mt-2 text-[1.65rem] font-bold leading-tight tracking-[-0.02em] text-surface-900">
+            Take the desk
+          </h2>
+          <p className="mt-1.5 text-[13px] text-surface-500">
+            Sign in to enrol, renew and control the gate.
+          </p>
+
+          <form onSubmit={onSubmit} className="mt-8 space-y-4">
+            <div>
+              <label
+                htmlFor="guard-email"
+                className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500"
+              >
+                Email
+              </label>
+              <input
+                id="guard-email"
+                type="email"
+                value={email}
+                onChange={(event) => onEmail(event.target.value)}
+                placeholder="guard@school.edu"
+                autoComplete="username"
+                className="h-12 w-full rounded-xl border border-surface-200 bg-surface-50/70 px-3.5 text-sm font-medium text-surface-900 outline-none transition-colors placeholder:text-surface-400 focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-500/10"
+                required
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="guard-password"
+                className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-surface-500"
+              >
+                Password
+              </label>
+              <div className="relative">
+                <input
+                  id="guard-password"
+                  type={reveal ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => onPassword(event.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  className="h-12 w-full rounded-xl border border-surface-200 bg-surface-50/70 pl-3.5 pr-12 text-sm font-medium text-surface-900 outline-none transition-colors placeholder:text-surface-400 focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-500/10"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setReveal((v) => !v)}
+                  aria-label={reveal ? "Hide password" : "Show password"}
+                  aria-pressed={reveal}
+                  className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-surface-400 transition-colors hover:bg-surface-100 hover:text-surface-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                >
+                  {reveal ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border-l-2 border-red-500 bg-red-50 px-3 py-2 text-[12.5px] font-medium leading-snug text-red-800"
+              >
+                <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              aria-busy={submitting}
+              className="group flex h-12 w-full items-center justify-between gap-2 rounded-xl bg-surface-950 pl-5 pr-4 text-sm font-semibold text-white transition-colors hover:bg-surface-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface-900/20 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span>{submitting ? "Signing in…" : "Sign in to guard station"}</span>
+              <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </button>
+          </form>
+
+          {demoEmail && demoPassword && (
+            <div className="mt-6 rounded-xl border border-dashed border-surface-300 bg-surface-50/60 p-4">
+              <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-surface-500">
+                Demo account
+              </p>
+              <div className="mt-2 space-y-0.5 font-mono text-[11.5px] leading-relaxed text-surface-700">
+                <p className="truncate">{demoEmail}</p>
+                <p>{demoPassword}</p>
+              </div>
+              <button
+                type="button"
+                onClick={onFillDemo}
+                className="mt-3 w-full rounded-lg border border-surface-200 bg-white py-2 text-[12px] font-semibold text-surface-700 transition-colors hover:border-surface-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
+              >
+                Fill demo credentials
+              </button>
+            </div>
+          )}
+
+          <p className="mt-8 text-center font-mono text-[9.5px] uppercase tracking-[0.16em] text-surface-400">
+            ISUFST · CICT · Smart Gate
+          </p>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+/** The guard's badge: shield, check, and the same corridor grid the gate has. */
+function BadgeArtwork() {
+  return (
+    <svg
+      viewBox="0 0 460 430"
+      fill="none"
+      aria-hidden="true"
+      className="h-full w-full"
+      preserveAspectRatio="xMidYMax meet"
+    >
+      <defs>
+        <linearGradient
+          id="badge-face"
+          x1="230"
+          y1="120"
+          x2="230"
+          y2="360"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0" stopColor="#c7d2fe" stopOpacity="0.16" />
+          <stop offset="1" stopColor="#6366f1" stopOpacity="0.02" />
+        </linearGradient>
+        <linearGradient
+          id="badge-edge"
+          x1="230"
+          y1="110"
+          x2="230"
+          y2="370"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0" stopColor="#e0e7ff" stopOpacity="0.9" />
+          <stop offset="1" stopColor="#6366f1" stopOpacity="0.1" />
+        </linearGradient>
+      </defs>
+
+      {/* grid the badge hangs on */}
+      <g stroke="#ffffff" strokeOpacity="0.045" strokeWidth="1">
+        {Array.from({ length: 7 }, (_, i) => (
+          <line key={`h${i}`} x1="0" y1={110 + i * 50} x2="460" y2={110 + i * 50} />
+        ))}
+        {Array.from({ length: 6 }, (_, i) => (
+          <line key={`v${i}`} x1={70 + i * 66} y1="80" x2={70 + i * 66} y2="430" />
+        ))}
+      </g>
+
+      {/* shield */}
+      <path
+        d="M230 96l78 28v92c0 58-37 96-78 116-41-20-78-58-78-116v-92l78-28Z"
+        fill="url(#badge-face)"
+        stroke="url(#badge-edge)"
+        strokeWidth="2"
+      />
+      <path
+        d="M230 122l56 20v76c0 45-27 76-56 92-29-16-56-47-56-92v-76l56-20Z"
+        stroke="#ffffff"
+        strokeOpacity="0.16"
+        strokeWidth="1"
+        strokeDasharray="2 7"
+      />
+
+      {/* check: drawn, not a font glyph */}
+      <path
+        d="M204 214l18 19 36-40"
+        stroke="#c7d2fe"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      {/* lanyard */}
+      <path d="M230 96V58" stroke="#ffffff" strokeOpacity="0.22" strokeWidth="1" />
+      <circle cx="230" cy="52" r="4" stroke="#ffffff" strokeOpacity="0.3" strokeWidth="1.5" />
+
+      {/* floor ruler, aligned with the gate panel */}
+      <g stroke="#ffffff" strokeOpacity="0.18">
+        {Array.from({ length: 16 }, (_, i) => (
+          <line key={i} x1={60 + i * 22} y1="428" x2={60 + i * 22} y2={i % 5 === 0 ? 417 : 423} />
+        ))}
+      </g>
+    </svg>
+  );
+}

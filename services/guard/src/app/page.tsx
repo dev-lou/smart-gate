@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
+import { GuardLoginView } from "./guard-login";
 import { ensureFaceBoxDetector, detectFaceBoxes, paintFaceBoxOverlay } from "@/lib/faceBox";
 import {
   Shield,
@@ -1091,90 +1092,22 @@ export default function GuardPage() {
 
   if (!guardUser) {
     return (
-      <div className="min-h-screen bg-surface-50 flex items-center justify-center p-4">
-        <div className="w-full max-w-sm">
-          <div className="text-center mb-8">
-            <img
-              src="/isufst-logo.png"
-              alt="ISUFST logo"
-              className="w-16 h-16 mx-auto mb-4 rounded-2xl object-contain p-0.5 border border-surface-200 shadow-sm bg-white"
-            />
-            <h1 className="text-2xl font-bold text-surface-900">Guard Station</h1>
-            <p className="text-surface-500 text-sm font-medium mt-1">
-              Authorized enrollment access
-            </p>
-          </div>
-
-          <form onSubmit={handleGuardLogin} className="glass-card p-6 space-y-4">
-            <div>
-              <label className="block text-sm text-surface-700 mb-1.5 font-bold">Email</label>
-              <input
-                type="email"
-                value={authEmail}
-                onChange={(event) => setAuthEmail(event.target.value)}
-                placeholder="admin@school.edu"
-                autoComplete="username"
-                className="w-full px-4 py-3 bg-white border border-surface-200 rounded-xl text-surface-900 placeholder-surface-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm text-surface-700 mb-1.5 font-bold">Password</label>
-              <input
-                type="password"
-                value={authPassword}
-                onChange={(event) => setAuthPassword(event.target.value)}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                className="w-full px-4 py-3 bg-white border border-surface-200 rounded-xl text-surface-900 placeholder-surface-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                required
-              />
-            </div>
-            {authError && (
-              <p className="text-red-700 font-medium text-sm bg-red-50 px-3 py-2 rounded-lg border border-red-100">
-                {authError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="w-full py-3 bg-primary-600 hover:bg-primary-700 text-white font-bold rounded-xl transition-all disabled:opacity-50"
-            >
-              {authSubmitting ? "Signing in..." : "Sign In to Guard Station"}
-            </button>
-          </form>
-
-          {DEMO_EMAIL && DEMO_PASSWORD && (
-            <div className="mt-4 glass-card p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-surface-400 mb-2 flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5" />
-                Demo account
-              </p>
-              <dl className="space-y-1.5 text-sm">
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-surface-500 font-medium">Email</dt>
-                  <dd className="font-mono text-surface-900 text-right break-all">{DEMO_EMAIL}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-surface-500 font-medium">Password</dt>
-                  <dd className="font-mono text-surface-900">{DEMO_PASSWORD}</dd>
-                </div>
-              </dl>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthEmail(DEMO_EMAIL);
-                  setAuthPassword(DEMO_PASSWORD);
-                  setAuthError("");
-                }}
-                className="mt-3 w-full py-2 text-sm font-bold rounded-lg border border-surface-200 bg-white text-surface-700 hover:bg-surface-50 transition-colors"
-              >
-                Use demo credentials
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+      <GuardLoginView
+        email={authEmail}
+        password={authPassword}
+        error={authError}
+        submitting={authSubmitting}
+        demoEmail={DEMO_EMAIL}
+        demoPassword={DEMO_PASSWORD}
+        onEmail={setAuthEmail}
+        onPassword={setAuthPassword}
+        onSubmit={handleGuardLogin}
+        onFillDemo={() => {
+          setAuthEmail(DEMO_EMAIL);
+          setAuthPassword(DEMO_PASSWORD);
+          setAuthError("");
+        }}
+      />
     );
   }
 

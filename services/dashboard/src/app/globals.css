@@ -73,6 +73,50 @@
   }
 }
 
+/* ─── Sign-in ─────────────────────────────────────────────────
+   One moving element on the gate artwork: the scan band crossing the aperture.
+   Everything else is static, so the page reads as an instrument, not a banner. */
+@keyframes gate-scan {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(96px);
+  }
+}
+
+.gate-scan {
+  animation: gate-scan 3.8s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+.gate-scan-line {
+  animation: gate-scan 3.8s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+/* The form settles into place instead of appearing. */
+@keyframes sheet-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sheet-rise {
+  animation: sheet-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-scan,
+  .gate-scan-line,
+  .sheet-rise {
+    animation: none;
+  }
+}
+
 /* Toast slide-in animation */
 @keyframes toast-in {
   from {
