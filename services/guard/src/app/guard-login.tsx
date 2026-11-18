@@ -52,7 +52,13 @@ export function GuardLoginView({
           }}
         />
 
-        <div className="pointer-events-none absolute bottom-24 right-0 top-0 hidden w-[56%] lg:block">
+        <div
+          className="pointer-events-none absolute bottom-24 right-0 top-0 hidden w-[44%] opacity-90 md:block"
+          style={{
+            maskImage: "linear-gradient(to right, transparent 0%, #000 38%)",
+            WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 38%)",
+          }}
+        >
           <BadgeArtwork />
         </div>
 
@@ -62,9 +68,7 @@ export function GuardLoginView({
               <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
             </span>
             <div className="leading-tight">
-              <p className="text-[13px] font-semibold tracking-tight text-white/90">
-                ISUFST · CICT
-              </p>
+              <p className="text-[13px] font-semibold tracking-tight text-white/90">ISUFST CICT</p>
               <p className="font-mono text-[9.5px] uppercase tracking-[0.22em] text-white/40">
                 Guard station
               </p>
@@ -224,7 +228,7 @@ export function GuardLoginView({
           )}
 
           <p className="mt-8 text-center font-mono text-[9.5px] uppercase tracking-[0.16em] text-surface-400">
-            ISUFST · CICT · Smart Gate
+            ISUFST CICT · Smart Gate
           </p>
         </div>
       </section>

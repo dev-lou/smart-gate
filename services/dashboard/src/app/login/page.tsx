@@ -152,27 +152,7 @@ export default function LoginPage() {
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [schoolName, setSchoolName] = useState(
-    "Iloilo State University of Fisheries Science and Technology",
-  );
   const router = useRouter();
-
-  // Branding from system_settings (public read — same source the kiosk syncs)
-  useEffect(() => {
-    const supabase = getSupabase();
-    if (!supabase) return;
-    (async () => {
-      try {
-        const { data } = await supabase.from("system_settings").select("key, value");
-        if (!data) return;
-        const map: Record<string, string> = {};
-        for (const row of data) map[row.key] = row.value;
-        if (map.school_name && map.school_name !== "Smart Academy") setSchoolName(map.school_name);
-      } catch {
-        /* keep fallback */
-      }
-    })();
-  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,7 +188,11 @@ export default function LoginPage() {
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-24 right-0 top-0 hidden w-[58%] opacity-90 sm:block"
+          className="pointer-events-none absolute bottom-24 right-0 top-0 hidden w-[46%] opacity-90 sm:block"
+          style={{
+            maskImage: "linear-gradient(to right, transparent 0%, #000 38%)",
+            WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 38%)",
+          }}
         >
           <GateArtwork />
         </div>
@@ -219,9 +203,7 @@ export default function LoginPage() {
               <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
             </span>
             <div className="leading-tight">
-              <p className="text-[13px] font-semibold tracking-tight text-white/90">
-                ISUFST · CICT
-              </p>
+              <p className="text-[13px] font-semibold tracking-tight text-white/90">ISUFST CICT</p>
               <p className="font-mono text-[9.5px] uppercase tracking-[0.22em] text-white/40">
                 Access control system
               </p>
@@ -237,7 +219,9 @@ export default function LoginPage() {
               <br />
               <span className="text-white/40">Every entry.</span>
             </h1>
-            <p className="mt-5 max-w-sm text-[13px] leading-relaxed text-white/50">{schoolName}</p>
+            <p className="mt-5 max-w-sm text-[13px] leading-relaxed text-white/50">
+              College of Information and Communications Technology
+            </p>
 
             {/* Desktop-only: on a phone the capability strip would push the
                 sign-in fields below the fold. */}
@@ -387,7 +371,7 @@ export default function LoginPage() {
           )}
 
           <p className="mt-8 text-center font-mono text-[9.5px] uppercase tracking-[0.16em] text-surface-400">
-            ISUFST · CICT · Smart Gate
+            ISUFST CICT · Smart Gate
           </p>
         </div>
       </section>
