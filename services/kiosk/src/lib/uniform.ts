@@ -162,7 +162,15 @@ export const NEUTRAL_MAX_SATURATION = 0.35;
  * a dark collar is the uniform; a black tee has no collar to go with it.
  */
 export const GREY_MIN_LUMA = 0.12;
-export const GREY_MAX_LUMA = 0.9;
+/**
+ * Anything brighter is white or cream, not the uniform.
+ *
+ * 0.90 was set to protect the light grey polo, and it waved a white t-shirt
+ * through: white measures 0.88–0.95 indoors, so it was "grey" with no collar
+ * of its own — a plain white tee was the gate's easiest pass. The light grey
+ * polo measures 0.79 here, so 0.82 keeps the uniform and drops white.
+ */
+export const GREY_MAX_LUMA = 0.82;
 
 /**
  * Share of the sampled torso that must be grey for the guard to pass.
@@ -183,7 +191,7 @@ export const NEUTRAL_MIN_FRACTION = 0.55;
  * band — the trim is there, just narrow. 0.006 still requires real dark pixels
  * across the neckline; a plain t-shirt has none at all.
  */
-export const MIN_DARK_TRIM_FRACTION = 0.006;
+export const MIN_DARK_TRIM_FRACTION = 0.008;
 
 /**
  * Absolute and relative darkness of the trim, against the body it sits on.
@@ -205,7 +213,10 @@ const TRIM_MAX_LUMA_RATIO = 0.68;
  * the chest and stomach; the collar box over the neckline and placket.
  */
 export const BODY_SAMPLE_BOX = { x0: 0.26, y0: 0.34, x1: 0.74, y1: 0.86 };
-export const COLLAR_SAMPLE_BOX = { x0: 0.28, y0: 0.02, x1: 0.72, y1: 0.42 };
+// Starts at 0.10, not 0.02: the top of the crop is the chin and the shadow
+// under it, which is dark and neutral and was counted as a collar on every
+// garment — a plain white tee has nothing dark at 0.10 downward.
+export const COLLAR_SAMPLE_BOX = { x0: 0.28, y0: 0.1, x1: 0.72, y1: 0.42 };
 
 export interface SampleBox {
   x0: number;

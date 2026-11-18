@@ -240,6 +240,39 @@ describe("analyseTorsoCrop", () => {
     expect(hasDarkTrim(stats)).toBe(true);
   });
 
+  // The false accept the gate reported: a plain white tee passed because white
+  // sat inside the grey band and the chin shadow at the top of the crop counted
+  // as a collar.
+  it("refuses a white tee even with the chin shadow at the top of the crop", () => {
+    const size = 32;
+    const pixels = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        // rows 0-1 are the shadowed strip under the chin; the rest is white cotton
+        const [r, g, b] = y <= 1 ? [30, 28, 26] : [243, 243, 240];
+        pixels.set([r, g, b, 255], (y * size + x) * 4);
+      }
+    }
+    const stats = analyseTorsoCrop(pixels);
+    expect(isNeutralGarment(stats)).toBe(false);
+  });
+
+  // A plain grey tee must not inherit a collar from the shadow under the chin,
+  // which sits in the first rows of the crop on every student.
+  it("does not read the shadow under the chin as a collar", () => {
+    const size = 32;
+    const pixels = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const [r, g, b] = y <= 1 ? [28, 26, 24] : [198, 200, 203];
+        pixels.set([r, g, b, 255], (y * size + x) * 4);
+      }
+    }
+    const stats = analyseTorsoCrop(pixels);
+    expect(isNeutralGarment(stats)).toBe(true);
+    expect(hasDarkTrim(stats)).toBe(false);
+  });
+
   it("still finds no collar on grey fabric with no trim", () => {
     // Same crop, trim colour equal to the body: nothing dark at the neckline.
     const stats = analyseTorsoCrop(torsoCrop(true, 32, [198, 200, 203]));
