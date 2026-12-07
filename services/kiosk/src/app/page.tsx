@@ -33,6 +33,7 @@ import {
 import {
   checkUniform,
   initUniformDetector,
+  isUniformModelLoaded,
   qrFallbackFaceBbox,
   torsoRegion,
   type UniformCheckResult,
@@ -465,6 +466,8 @@ export default function KioskPage() {
   // is at fault. Track it so it is impossible to miss before a demo.
   /** Numbers behind the last dress check, shown on the operator panel. */
   const [lastUniformRead, setLastUniformRead] = useState<UniformDebug | null>(null);
+  /** True once the CLIP encoder and its prompt set are actually usable. */
+  const [uniformReady, setUniformReady] = useState(false);
   const [enrollmentHealth, setEnrollmentHealth] = useState({
     total: 0,
     withFace: 0,
@@ -956,6 +959,7 @@ export default function KioskPage() {
       // waves anyone through.
       void initUniformDetector()
         .then((loaded) => {
+          setUniformReady(loaded);
           if (!loaded) {
             console.warn("[Kiosk] Uniform model unavailable — uniform checks deny until it loads");
           }
@@ -1733,6 +1737,7 @@ export default function KioskPage() {
     // Keep the numbers where the operator can read them: a refusal on a tablet
     // is otherwise an unfalsifiable "not in uniform".
     setLastUniformRead(uniformCheck.debug ?? null);
+    setUniformReady(isUniformModelLoaded());
     // Retake was pressed mid-read: the stale result belongs to nobody now.
     // (Template widens the read: the entry guard narrowed `.current` to
     // "locked", so comparing the ref directly is a type error here.)
@@ -3935,6 +3940,12 @@ export default function KioskPage() {
               </span>
             </div>
             <div className="flex justify-between">
+              <span className="text-surface-500">Uniform reader</span>
+              <span className={`font-bold ${uniformReady ? "text-green-600" : "text-amber-600"}`}>
+                {uniformReady ? "loaded" : "loading"}
+              </span>
+            </div>
+            <div className="flex justify-between">
               <span className="text-surface-500">Entry policy</span>
               <span
                 className={`font-bold ${uniformEnforced ? "text-green-600" : "text-surface-400"}`}
@@ -3947,6 +3958,20 @@ export default function KioskPage() {
               <span className="font-mono text-[11px] font-bold text-surface-900 text-right leading-snug">
                 {lastUniformRead
                   ? `${lastUniformRead.reason === "pass" ? "PASS" : lastUniformRead.reason.toUpperCase()} · grey ${lastUniformRead.greyFraction.toFixed(2)} · sat ${lastUniformRead.saturation.toFixed(2)} · luma ${lastUniformRead.luma.toFixed(2)} · trim ${lastUniformRead.darkTrim.toFixed(3)} · polo ${lastUniformRead.bestPositive.toFixed(2)} · plain ${lastUniformRead.bestNegative.toFixed(2)}`
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-surface-500">Match threshold</span>
+              <span className="font-mono text-xs font-bold text-surface-900">
+                {settingsRef.current.matchThreshold.toFixed(2)}
+              </span>
+            </div>
+            <div className="flex justify-between items-start gap-3">
+              <span className="text-surface-500 shrink-0">Last face read</span>
+              <span className="font-mono text-[11px] font-bold text-surface-900 text-right leading-snug">
+                {lastMatch
+                  ? `${lastMatch.matched ? (lastMatch.ambiguous ? "AMBIGUOUS" : "MATCH") : "NO MATCH"} · best ${lastMatch.confidence.toFixed(2)} · next ${lastMatch.runnerUp >= 0 ? lastMatch.runnerUp.toFixed(2) : "—"}`
                   : "—"}
               </span>
             </div>

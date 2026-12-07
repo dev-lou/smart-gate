@@ -255,17 +255,17 @@ qrFallbackFaceBbox(): [x, y, w, h]
 ### Scan Policy Module (`lib/scanPolicy.ts`)
 
 ```typescript
-confirmIdentity(prev, personId, matched): ConfirmState
-  → Tracks consecutive matching reads for the identity currently in frame
+startFaceWindow(now): FaceWindow
+  → Opens the 3-second recognition window for one standing position
 
-identityConfirmed(state, margin): boolean
-  → True only after 5 consecutive reads (~2.5s) AND a 0.08 margin over the runner-up
+bestFaceInWindow(window)
+  → Best average score, its sample count, and the runner-up's average once the window closes
 
 nextPresence({ facePresent, state, now }): PresenceState
   → Re-arms the scanner only after the gate area has been empty for 1.5s
 
 shouldDecide({ lastDecisionAt, frameEmptySinceLastDecision, now }): boolean
-  → One decision per stay; a repeat inside 60s writes no second log row
+  → One decision per stay; a repeat inside 8s writes no second log row
 ```
 
 ### Database Module (`lib/db.ts`)

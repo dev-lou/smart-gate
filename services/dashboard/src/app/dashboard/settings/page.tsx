@@ -43,8 +43,8 @@ const SETTING_META: Record<
     label: "Face Match Threshold",
     type: "number",
     description:
-      "Minimum cosine similarity (0-1) the kiosk needs before it accepts a face. Higher = stricter (fewer false accepts, more false rejects); lower = more permissive. 0.58 is the default for this camera — the kiosk additionally requires a 3-second averaged read window plus a clear margin over the next-closest profile, so a stranger is shown as Unknown instead of a wrong name.",
-    min: 0.45,
+      "Minimum cosine similarity (0-1) the kiosk needs before it accepts a face. Higher = stricter (fewer false accepts, more false rejects); lower = more permissive. The kiosk enforces a 0.50 floor and cannot go below it; the deployed gate value is 0.68. A 3-second averaged read window plus a clear margin over the next-closest profile also have to agree, so a stranger is shown as Unknown instead of a wrong name.",
+    min: 0.5,
     max: 0.9,
     step: 0.01,
   },

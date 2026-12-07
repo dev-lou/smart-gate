@@ -14,8 +14,15 @@ INSERT INTO system_settings (key, value, description) VALUES
  'Legacy JSON mapping of class_id → uniform name (kept for record; unused by the CLIP uniform check)')
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, description = EXCLUDED.description, updated_at = NOW();
 
--- ─── 2. Point the uniform type at model class 0 ────────────────────
-UPDATE uniform_types SET class_id = 0 WHERE name = 'cict_male_uniform';
+-- ─── 2. Point the legacy catalogue at class 0 (if it still exists) ──
+-- Migration 016 drops uniform_types on newer databases, so this must be a
+-- no-op there instead of "relation does not exist". Nothing reads the table.
+DO $$
+BEGIN
+  IF to_regclass('public.uniform_types') IS NOT NULL THEN
+    UPDATE uniform_types SET class_id = 0 WHERE name = 'cict_male_uniform';
+  END IF;
+END $$;
 
 -- ─── 3. Verification ───────────────────────────────────────────────
 -- SELECT key, value FROM system_settings WHERE key = 'uniform_class_names';

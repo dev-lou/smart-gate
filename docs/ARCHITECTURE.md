@@ -85,28 +85,28 @@ Every 3rd video frame
                          ▼
 ┌──────────────────────────────────────────────────────────┐
 │ 3. EMBEDDING (web worker)                                │
-│    ONNX Runtime Web · WebGPU → WebGL → WASM fallback      │
+│    ONNX Runtime Web · WebGPU → WASM fallback              │
 │    ArcFace w600k_mbf → 512-dim, L2-normalised             │
 └────────────────────────┬─────────────────────────────────┘
                          ▼
 ┌──────────────────────────────────────────────────────────┐
 │ 4. MATCH (main thread)                                   │
 │    Cosine similarity vs EVERY enrolled angle (5/student)  │
-│    Best score wins; floor 0.70                            │
+│    Best score wins; floor 0.68 (min 0.50)                 │
 └────────────────────────┬─────────────────────────────────┘
                          ▼
 ┌──────────────────────────────────────────────────────────┐
 │ 5. CONFIRMATION                                          │
-│    5 consecutive reads for the SAME identity (~2.5s)      │
+│    3 s window, ≥2 reads, averaged per identity            │
 │    Winner must lead runner-up by 0.08                     │
 │    Otherwise: unknown face, no decision, no log           │
 └────────────────────────┬─────────────────────────────────┘
                          ▼
 ┌──────────────────────────────────────────────────────────┐
-│ 6. UNIFORM CHECK (CLIP zero-shot + guards)               │
-│    Torso crop → prompts agree (best ≥ 0.70,              │
-│    +0.25 over plain clothes) + grey centre of            │
-│    the torso + dark collar; else deny:                   │
+│ 6. UNIFORM CHECK (pixels decide, CLIP vetoes)            │
+│    Torso crop → grey share ≥0.55, sat ≤0.35,             │
+│    luma 0.12–0.82, dark collar ≥0.008; CLIP prompts       │
+│    veto only at ≥0.75 with a 0.5 lead; else deny:        │
 │    NO_UNIFORM / WRONG_UNIFORM                            │
 └────────────────────────┬─────────────────────────────────┘
                          ▼
@@ -125,10 +125,10 @@ Every 3rd video frame
 
 One hot frame is not a verdict. Field observation showed motion-blurred frames
 scoring ~0.61 for the wrong student, so a single-frame match could grant access
-to a lookalike. The confirmation gate requires the same identity to win five
-consecutive ticks and to stand clear of the runner-up; the real student confirms
-in about 2.5 seconds of holding still, while a stranger flickering between
-identities never does.
+to a lookalike. The confirmation gate collects reads for three seconds, averages them per
+identity, and requires at least two reads plus a clear lead over the runner-up;
+the real student confirms in about 2.5 seconds of holding still, while a
+stranger flickering between identities never does.
 
 ## Web Worker Architecture
 
@@ -290,7 +290,7 @@ one; the three-state model removes that ambiguity from the UI and the log.
 | Full pipeline | < 500 ms | ~200–300 ms |
 | Camera FPS | 30 | every 3rd frame is processed |
 | Embedding dim | 512 | 512 (ArcFace) |
-| Confirmation | ~2.5 s | 5 consecutive reads |
+| Confirmation | ~2.5 s | 3 s window, ≥2 reads, 0.08 margin |
 | Cold start | < 10 s | ~3–5 s (model download, then cached) |
 
 ## Dependencies
@@ -321,7 +321,7 @@ Push/PR
 1. Prettier check (blocking) + ESLint (informational)
 2. TypeScript check — dashboard, guard, kiosk (3 parallel jobs)
 3. Build — dashboard, guard, kiosk (3 parallel jobs)
-4. Unit tests — vitest, 161 tests (146 kiosk + 15 dashboard)
+4. Unit tests — vitest, 199 tests (184 kiosk + 15 dashboard)
 5. Deploy (gated) — 3 Vercel projects
    Weekly: CodeQL security scan
 ```

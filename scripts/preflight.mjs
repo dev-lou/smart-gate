@@ -26,8 +26,6 @@ const VERBOSE = process.argv.includes("--verbose");
 
 // ─── Expected state (mirrors the migrations + kiosk code) ────
 
-const EXPECTED_UNIFORM_CLASSES = ["cict_male_uniform"];
-
 // services/kiosk/src/lib/uniform.ts → familyOf()
 const COURSE_MARKERS = ["cbmsd", "cici", "coag", "education"];
 
@@ -73,7 +71,7 @@ const REQUIRED_SETTINGS = [
   "school_name",
   "school_initials",
   "voice_enabled",
-  "uniform_class_names",
+  "allow_qr_entry",
   "face_recognition_threshold",
 ];
 const SETTINGS_009 = ["school_initials", "voice_enabled"];
@@ -261,42 +259,6 @@ if (heartbeats) {
 // ── 3. Seed data
 section("3. Seed data");
 
-const uniformTypes = await fetch(
-  `${BASE}/rest/v1/uniform_types?select=class_id,name&order=class_id`,
-  {
-    headers: HEADERS,
-  },
-).then((r) => r.json());
-const uniformOk =
-  Array.isArray(uniformTypes) &&
-  uniformTypes.length === EXPECTED_UNIFORM_CLASSES.length &&
-  uniformTypes.every((row) => row.class_id === Number(row.class_id)) &&
-  EXPECTED_UNIFORM_CLASSES.every((name, id) => uniformTypes[id]?.name === name);
-check(
-  "005 — uniform_types matches the trained 9-class model",
-  uniformOk,
-  Array.isArray(uniformTypes)
-    ? `${uniformTypes.length} classes (expected ${EXPECTED_UNIFORM_CLASSES.length})`
-    : "query failed",
-  "Run database/migrations/005_align_uniforms_to_model.sql.",
-);
-if (VERBOSE && Array.isArray(uniformTypes)) {
-  for (const row of uniformTypes) console.log(`      [${row.class_id}] ${row.name}`);
-}
-
-const courseUniforms = await fetch(`${BASE}/rest/v1/course_uniforms?select=course`, {
-  headers: HEADERS,
-}).then((r) => r.json());
-const courses = Array.isArray(courseUniforms)
-  ? [...new Set(courseUniforms.map((r) => r.course))]
-  : [];
-check(
-  "005 — course → uniform mapping",
-  courses.length > 0,
-  courses.length ? `${courses.length} courses: ${courses.join(", ")}` : "no rows",
-  "Run database/migrations/005_align_uniforms_to_model.sql.",
-);
-
 const settings = await fetch(`${BASE}/rest/v1/system_settings?select=key,value`, {
   headers: HEADERS,
 }).then((r) => r.json());
@@ -307,7 +269,7 @@ check(
   missingSettings.length === 0,
   missingSettings.length
     ? `missing ${missingSettings.join(", ")}`
-    : "school branding, voice, uniform mapping, threshold",
+    : "school branding, voice, QR fallback, threshold",
   "Run database/schema.sql then migration 009_school_branding.sql.",
 );
 
@@ -321,30 +283,16 @@ check(
   "Run database/migrations/009_school_branding.sql.",
 );
 
-const crossCheck = (() => {
-  const raw = settingsMap.get("uniform_class_names");
-  if (!raw) return { ok: false, detail: "uniform_class_names not set" };
-  try {
-    const parsed = JSON.parse(raw);
-    const sameIds = parsed.every((c, i) => c.id === i);
-    const sameNames =
-      Array.isArray(uniformTypes) && parsed.every((c, i) => uniformTypes[i]?.name === c.name);
-    return {
-      ok: sameIds && sameNames,
-      detail:
-        sameIds && sameNames
-          ? "class ids/names match uniform_types"
-          : "class ids/names differ from uniform_types",
-    };
-  } catch {
-    return { ok: false, detail: "uniform_class_names is not valid JSON" };
-  }
-})();
+const thresholdRaw = settingsMap.get("face_recognition_threshold");
+const threshold = Number.parseFloat(thresholdRaw ?? "");
 check(
-  "Uniform class mapping is consistent",
-  crossCheck.ok,
-  crossCheck.detail,
-  "Re-run migration 005.",
+  "Face match threshold is usable",
+  Number.isFinite(threshold) && threshold >= 0.5 && threshold <= 0.9,
+  Number.isFinite(threshold)
+    ? `${threshold.toFixed(2)} (kiosk floor 0.50)`
+    : `not a number: ${thresholdRaw ?? "missing"}`,
+  "Set Face Match Threshold between 0.50 and 0.90 in Dashboard → Settings.",
+  { critical: false },
 );
 
 // ── 4. Demo readiness

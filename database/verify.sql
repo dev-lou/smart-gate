@@ -54,7 +54,7 @@ WITH checks (check_no, migration, check_name, status, detail) AS (
     UNION ALL
     SELECT 4, 'schema', 'Base settings seeded',
         CASE WHEN count(*) = 5 THEN 'PASS' ELSE 'FAIL' END,
-        count(*)::text || '/5 keys'
+        count(*)::text || '/5 keys · threshold ' || coalesce((SELECT value FROM system_settings WHERE key = 'face_recognition_threshold'), 'missing')
     FROM system_settings
     WHERE key IN ('school_name', 'face_recognition_threshold', 'uniform_detection_enabled',
                   'gate_open_duration', 'sync_interval_minutes')
@@ -74,44 +74,9 @@ WITH checks (check_no, migration, check_name, status, detail) AS (
     FROM pg_indexes
     WHERE schemaname = 'public' AND tablename = 'access_logs' AND indexname = 'idx_access_logs_sync_id'
 
-    -- ─── 005 — uniform classes aligned to the trained model ──
-    UNION ALL
-    SELECT 7, '005', 'uniform_types + course_uniforms tables exist',
-        CASE WHEN count(*) = 2 THEN 'PASS' ELSE 'FAIL' END,
-        count(*)::text || '/2 tables'
-    FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_name IN ('uniform_types', 'course_uniforms')
-
-    UNION ALL
-    SELECT 8, '005', 'uniform_types = the trained 9-class model (exact names at class_id 0..8)',
-        CASE WHEN count(*) = 9 THEN 'PASS' ELSE 'FAIL' END,
-        count(*)::text || '/9 correct (class_id, name) pairs'
-    FROM uniform_types
-    WHERE (class_id, name) IN (
-        (0, 'cbmsd_chef_male_uniform'),
-        (1, 'cbmsd_universal_male_uniform'),
-        (2, 'cici_blazer_uniform'),
-        (3, 'cici_female_uniform'),
-        (4, 'cici_male_uniform'),
-        (5, 'coag_female_uniform'),
-        (6, 'coag_male_uniform'),
-        (7, 'education_female_uniform'),
-        (8, 'education_male_uniform')
-    )
-
-    UNION ALL
-    SELECT 9, '005', 'course_uniforms maps the 4 course families',
-        CASE WHEN count(DISTINCT course) >= 4 THEN 'PASS' ELSE 'FAIL' END,
-        count(DISTINCT course)::text || ' courses: ' || coalesce(string_agg(DISTINCT course, ', '), 'none')
-    FROM course_uniforms
-
-    UNION ALL
-    SELECT 10, '005/020', 'system_settings.uniform_class_names matches the model',
-        CASE WHEN count(*) = 1 THEN 'PASS' ELSE 'FAIL' END,
-        coalesce(max(left(value, 70)), 'MISSING — run 020_cict_single_uniform.sql')
-    FROM system_settings
-    WHERE key = 'uniform_class_names'
-      AND value LIKE '%cict_male_uniform%'
+    -- Checks 7–10 were retired with the uniform catalogue. The kiosk judges
+    -- the uniform from torso pixels plus CLIP prompts and never reads
+    -- uniform_types, course_uniforms or uniform_class_names.
 
     UNION ALL
     SELECT 11, '005/006', 'access_logs compatibility columns (person_type, direction, override_*)',

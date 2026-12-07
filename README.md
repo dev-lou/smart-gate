@@ -63,9 +63,9 @@
 | **Supabase** | Cloud database | PostgreSQL, Auth, Storage |
 | **IndexedDB (idb)** | Offline storage | Queue decisions and logs offline |
 | **MediaPipe Tasks Vision** | Face detection | Fast WASM face detector |
-| **CLIP ViT-B/32 (ONNX)** | Uniform check | Zero-shot grey-polo vs plain clothes (P ≥ 0.60 + 0.20 margin) |
+| **CLIP ViT-B/32 (ONNX)** | Uniform check | Zero-shot prompts plus grey-share/luma/saturation/collar measurements; prompts veto only at ≥ 0.75 with a 0.5 lead |
 | **ArcFace + ONNX** | Face recognition | 512-d embeddings, in-browser |
-| **ONNX Runtime Web** | AI inference engine | WebGPU → WebGL → WASM fallback |
+| **ONNX Runtime Web** | AI inference engine | WebGPU → WASM fallback |
 | **ESP32 Wi-Fi (WebSocket)** | Gate control (primary) | Tablet ↔ ESP32 over its own hotspot |
 | **Web Serial API** | Gate control (fallback) | Arduino via USB-OTG |
 | **WebAudio + MP3** | Kiosk voice | Offline voice lines, no TTS dependency |
@@ -143,20 +143,20 @@ Student approaches gate
 ┌─── FACE RECOGNITION ────────────────────┐
 │  ArcFace w600k_mbf → 512-dim embedding   │
 │  Cosine similarity vs every enrolled angle│
-│  Floor: 0.70                             │
+│  Floor: 0.68 (kiosk minimum 0.50)        │
 └────────────────┬─────────────────────────┘
                  │
                  ▼
 ┌─── CONFIRMATION ────────────────────────┐
-│  5 consecutive matching reads (~2.5 s)   │
+│  3 s window, ≥2 reads, averaged per ID   │
 │  Winner must lead the runner-up by 0.08  │
 │  Otherwise → unknown face, no decision   │
 └────────────────┬─────────────────────────┘
                  │
                  ▼
 ┌─── UNIFORM ─────────────────────────────┐
-│  CLIP zero-shot on the torso crop        │
-│  Grey polo ≥ 0.60 (+0.20 margin)         │
+│  Torso crop: grey share, luma, sat, trim │
+│  CLIP prompts veto only at ≥0.75 +0.5   │
 │  Otherwise → deny (NO_/WRONG_UNIFORM)    │
 └────────────────┬─────────────────────────┘
                  │
@@ -227,8 +227,8 @@ smart-gate/
 ### 📱 Kiosk (Port 3002)
 - Full-screen camera kiosk with **Tap-to-Start** (unlocks camera + audio in one gesture)
 - **MediaPipe** face detection, **ArcFace** 512-d recognition in a shared Web Worker
-- **Confirmation gate**: 5 consecutive reads + 0.08 margin before any decision
-- **Uniform gate**: CLIP zero-shot checks the grey polo (P ≥ 0.60 + 0.20 margin); failures deny with `NO_UNIFORM` / `WRONG_UNIFORM`
+- **Confirmation gate**: a 3-second averaged window with at least 2 reads, plus a 0.08 margin over the runner-up, before any decision
+- **Uniform gate**: grey-share/luma/saturation/collar measurements decide; CLIP prompts act only as a near-certain veto (≥ 0.75 with a 0.5 lead); failures deny with `NO_UNIFORM` / `WRONG_UNIFORM`
 - **QR fallback**: printed school-ID QR grants when a face can't be recognised (uniform still checked)
 - **Policy**: lockdown, guest-pass expiry, student match — each with a reason code
 - **Gate feedback loop** — waits for `S:OPEN` before claiming the gate opened
@@ -270,7 +270,7 @@ pnpm format          # Prettier
 pnpm typecheck       # TypeScript, all services
 pnpm build           # Production build
 pnpm preflight       # Audit the live database
-cd services/kiosk && npx vitest run       # 146 unit tests
+cd services/kiosk && npx vitest run       # 184 unit tests
 cd services/dashboard && npx vitest run   # 15 unit tests
 ```
 
