@@ -2317,10 +2317,7 @@ export default function GuardPage() {
                         </div>
 
                         <div className="flex items-center gap-2 self-start sm:self-center">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                            Turnstile Active
-                          </span>
+                          <GuestStatusPill state={guestState(guest)} />
                         </div>
                       </div>
                     ))

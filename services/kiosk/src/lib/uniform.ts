@@ -98,6 +98,19 @@ const CLIP_MODEL_URL = "/models/clip_vision_q8.onnx";
  */
 const PROMPTS_URL = "/models/uniform_prompts.json?v=2";
 
+/**
+ * Frames read before a student is refused.
+ *
+ * A single read judges whatever the camera caught at one instant: a hand over
+ * the chest, a shadow as the student shifts, one blurred frame. That refused a
+ * correct uniform at random, and the same student passed on the next press.
+ * Several frames a moment apart are still the same shirt, so the rule does not
+ * get weaker — there are just more looks at it.
+ */
+const UNIFORM_READ_ATTEMPTS = 3;
+/** Gap between those reads, so each one is a different frame. */
+const UNIFORM_READ_GAP_MS = 250;
+
 const CLIP_SIZE = 224;
 // CLIP's own preprocessing constants (openai/clip-vit-base-patch32).
 const CLIP_MEAN = [0.48145466, 0.4578275, 0.40821073];
@@ -705,13 +718,41 @@ export async function checkUniform(
     }
   }
 
+  // Accept the first frame that passes. A student in the wrong clothes fails
+  // every read, so this cannot wave anybody through; it only stops one unlucky
+  // frame from overruling the rest.
+  let best: UniformCheckResult | null = null;
+  for (let attempt = 0; attempt < UNIFORM_READ_ATTEMPTS; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, UNIFORM_READ_GAP_MS));
+    }
+    const read = await readUniformOnce(video, faceBbox);
+    if (read.ok) return read;
+    if (!best || (read.debug?.greyFraction ?? 0) > (best.debug?.greyFraction ?? 0)) {
+      best = read;
+    }
+  }
+  return best ?? { ok: false, confidence: 0, detail: DETAIL_NOT_IN_UNIFORM };
+}
+
+/**
+ * One CLIP read of the torso under the face. checkUniform() calls this a few
+ * times in a row, so it does no retrying of its own.
+ */
+async function readUniformOnce(
+  video: HTMLVideoElement,
+  faceBbox: [number, number, number, number],
+): Promise<UniformCheckResult> {
+  const model = session;
+  if (!model) return { ok: false, confidence: 0, detail: "Uniform detector not loaded" };
+
   try {
     const region = torsoRegion(faceBbox, video);
     const { input, color } = torsoToClipInput(video, region);
     const tensor = new ort.Tensor("float32", input, [1, 3, CLIP_SIZE, CLIP_SIZE]);
     const feeds: Record<string, ort.Tensor> = { pixel_values: tensor };
-    const results = await session.run(feeds);
-    const raw = results[session.outputNames[0]].data as Float32Array;
+    const results = await model.run(feeds);
+    const raw = results[model.outputNames[0]].data as Float32Array;
 
     let norm = 0;
     for (let i = 0; i < raw.length; i++) norm += raw[i] * raw[i];

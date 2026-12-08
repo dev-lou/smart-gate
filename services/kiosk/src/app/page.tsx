@@ -1564,8 +1564,15 @@ export default function KioskPage() {
    */
   function handleRetakeUniform() {
     const lockedId = lockedRef.current;
+    if (!lockedId) return;
+    // Allowed after a refusal, and also on the PASS card, so a demo can run the
+    // uniform step again without sending the student back to be recognised.
+    const stage = flowStepRef.current;
+    if (stage !== "uniformFail" && stage !== "uniformPass") return;
     const uniformDeny = denyCode === "NO_UNIFORM" || denyCode === "WRONG_UNIFORM";
-    if (!lockedId || !uniformDeny || flowStepRef.current !== "uniformFail") return;
+    // A pass card carries no deny code: every other refusal there (lockdown,
+    // expired guest pass) must still go back through Step 1.
+    if (stage === "uniformFail" && !uniformDeny) return;
     // Lockdown can be switched on while the card is still up; a dress retake
     // must never be a way around it.
     if (settingsRef.current.lockdownMode) {
@@ -3642,6 +3649,15 @@ export default function KioskPage() {
               <RefreshCw className="w-5 h-5 animate-spin" />
               Reading uniform…
             </p>
+          )}
+          {flowStep === "uniformPass" && (
+            <button
+              onClick={handleRetakeUniform}
+              className="inline-flex items-center gap-2 rounded-2xl border-2 border-white/60 bg-white/95 px-4 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-surface-700 shadow-xl backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
+            >
+              <Scan className="w-5 h-5" />
+              Retake uniform
+            </button>
           )}
           {flowStep === "uniformPass" && (
             <button

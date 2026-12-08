@@ -32,6 +32,7 @@ import {
   Image as ImageIcon,
   QrCode,
   SwitchCamera,
+  Clock,
 } from "lucide-react";
 
 interface Student {
@@ -56,6 +57,7 @@ interface Guest {
   contact: string | null;
   photo_url: string | null;
   is_active: boolean;
+  valid_until: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -1089,6 +1091,14 @@ export default function StudentsPage() {
                 <tbody>
                   {guests.map((g) => {
                     const photos = parsePhotos(g.photo_url);
+                    const expiry = g.valid_until ? new Date(g.valid_until) : null;
+                    const hasExpiry = !!expiry && !Number.isNaN(expiry.getTime());
+                    const expired = hasExpiry && expiry!.getTime() < Date.now();
+                    const guestStatus = !g.is_active
+                      ? "inactive"
+                      : expired
+                        ? "expired"
+                        : "active";
                     return (
                       <tr
                         key={g.id}
@@ -1129,12 +1139,20 @@ export default function StudentsPage() {
                         <td className="table-cell">
                           <span
                             className={`px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 w-max ${
-                              g.is_active ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"
+                              guestStatus === "active"
+                                ? "bg-green-50 text-green-700"
+                                : guestStatus === "expired"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-red-50 text-red-700"
                             }`}
                           >
-                            {g.is_active ? (
+                            {guestStatus === "active" ? (
                               <>
                                 <CheckCircle2 className="w-3 h-3" /> Active
+                              </>
+                            ) : guestStatus === "expired" ? (
+                              <>
+                                <Clock className="w-3 h-3" /> Expired
                               </>
                             ) : (
                               <>
@@ -1142,6 +1160,12 @@ export default function StudentsPage() {
                               </>
                             )}
                           </span>
+                          {hasExpiry && (
+                            <p className="text-[10px] font-semibold text-surface-400 mt-1">
+                              {expired ? "Pass ended " : "Pass until "}
+                              {formatDate(g.valid_until!)}
+                            </p>
+                          )}
                         </td>
                         <td className="table-cell text-surface-500 font-medium text-xs">
                           {formatDate(g.created_at)}
