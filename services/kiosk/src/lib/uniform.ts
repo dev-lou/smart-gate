@@ -168,13 +168,16 @@ export const NEUTRAL_MAX_SATURATION = 0.35;
  * The band a grey garment sits in. Above it is white / cream / an overexposed
  * white polo.
  *
- * The floor used to sit at 0.30, which measured a real uniform at the gate as
- * "too dark to be grey" (luma 0.20 under that hallway's light) and refused it
- * as a colour. Dark grey is still grey: the uniform is issued in shades that
- * photograph from ~0.18 upward, so the floor is 0.12. Anything that dark with
- * a dark collar is the uniform; a black tee has no collar to go with it.
+ * The floor is the line that separates dark grey from BLACK. It sat at 0.12, low
+ * enough to rescue a uniform measured at 0.20 in a dim hallway — and a plain
+ * black shirt under room light measures 0.13–0.20, so it landed inside the band
+ * and was granted as the uniform (reported from the gate). The dark grey the
+ * gate actually measures (58, 62, 76) is 0.245, so 0.22 still keeps that
+ * uniform and drops black cloth. A uniform that reads darker than this is in
+ * light too dim to judge a colour, and one press of Retake in better light
+ * settles it.
  */
-export const GREY_MIN_LUMA = 0.12;
+export const GREY_MIN_LUMA = 0.22;
 /**
  * Anything brighter is white or cream, not the uniform.
  *
@@ -375,6 +378,16 @@ export interface GarmentColorStats {
   meanLuma: number;
   /** Share of the collar band that is near-black: the collar and placket. */
   darkTrimFraction: number;
+  /**
+   * Mean luma of those near-black collar pixels (0–1).
+   *
+   * Absent when the caller measured no neckline. It exists so a mostly-black
+   * GARMENT can be told from a light garment WITH a black collar: both have dark
+   * pixels at the neckline, but only the uniform's body is much lighter than
+   * them. A black shirt measured at roughly the same luma as its own "collar"
+   * has no collar at all — the dark pixels are just more shirt.
+   */
+  trimLuma?: number;
 }
 
 const EMPTY_COLOR_STATS: GarmentColorStats = {
@@ -480,6 +493,34 @@ export function hasDarkTrim(stats: GarmentColorStats): boolean {
 }
 
 /**
+ * How much lighter the body must be than the neckline for that neckline to
+ * count as a collar.
+ *
+ * Reported at the gate: a plain BLACK shirt passed as the uniform, because a
+ * black garment under room light measures luma ~0.15–0.20 — inside the grey
+ * band the dim-hallway fix opened — and its own dark fabric then satisfied the
+ * collar test. The two are told apart by contrast: the uniform is a much
+ * lighter body with a black collar, while a black shirt's "collar" is the same
+ * cloth. The uniform's body sits at 3–10x its collar, and the dark brown trim
+ * still leaves ~1.9x, so 1.6 keeps every real uniform and drops the black tee.
+ */
+export const MIN_COLLAR_CONTRAST = 1.6;
+
+/**
+ * Does the neckline stand out from the body, the way a collar does?
+ *
+ * Returns true when the caller did not measure a neckline luma (unit tests and
+ * other callers hand in plain stats), so the check only ever adds a refusal
+ * where the measurement exists.
+ */
+export function hasDistinctCollar(stats: GarmentColorStats): boolean {
+  if (stats.trimLuma === undefined) return true;
+  // The floor stops a near-black collar (0.01) from demanding a body darker
+  // than any garment; the contrast handles every real case above it.
+  return stats.meanLuma >= Math.max(stats.trimLuma, 0.03) * MIN_COLLAR_CONTRAST;
+}
+
+/**
  * Measure the 224x224 CLIP crop end to end: the body sample decides colour,
  * the collar sample decides whether there is a dark trim. The trim is judged
  * against the body's own brightness so a dim room does not turn a shadowed
@@ -500,6 +541,7 @@ export function analyseTorsoCrop(pixels: ArrayLike<number>, size?: number): Garm
   const collar = sample(pixels, 0, { width: side, height: side, box: COLLAR_SAMPLE_BOX });
 
   let dark = 0;
+  let darkLuma = 0;
   let judged = 0;
   const start = 0;
   for (let i = start; i + 3 < pixels.length; i += 4) {
@@ -521,12 +563,16 @@ export function analyseTorsoCrop(pixels: ArrayLike<number>, size?: number): Garm
     const b = pixels[i + 2] / 255;
     const pixelLuma = 0.299 * r + 0.587 * g + 0.114 * b;
     judged += 1;
-    if (pixelLuma <= trimLimit) dark += 1;
+    if (pixelLuma <= trimLimit) {
+      dark += 1;
+      darkLuma += pixelLuma;
+    }
   }
 
   return {
     ...body,
     darkTrimFraction: judged > 0 ? dark / judged : collar.dark / Math.max(1, collar.judged),
+    trimLuma: dark > 0 ? darkLuma / dark : undefined,
   };
 }
 
@@ -610,6 +656,11 @@ export function evaluateUniformDecision(args: {
   // hoodie, not the uniform.
   if (!hasDarkTrim(color)) {
     return { ...scores, ok: false, reason: "garment" };
+  }
+  // A black shirt has dark pixels at the neckline too — its own fabric. Only a
+  // body clearly lighter than that neckline is a light garment with a collar.
+  if (!hasDistinctCollar(color)) {
+    return { ...scores, ok: false, reason: "colour" };
   }
   // Only now let CLIP veto, and only when it is sure it is looking at plain
   // clothes rather than a uniform it does not have a good prompt for — and

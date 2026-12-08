@@ -1651,13 +1651,9 @@ export default function KioskPage() {
     setSlotPhaseAt(0, "confirmed");
     setStatusMessage(`${lockedId.name} — uniform OK. Press Open Gate.`);
     setScanStep("done");
-    // Welcome audio belongs here — the uniform read has finished and passed —
-    // and nowhere earlier. Throttled per person so one visit is greeted once.
-    const greetedAt = Date.now();
-    if (shouldAnnounceWelcome(welcomeRef.current, lockedId.id, greetedAt)) {
-      welcomeRef.current = { id: lockedId.id, at: greetedAt };
-      playCue("grant");
-    }
+    // No sound here on purpose: a pass is not an entry. The welcome plays when
+    // the operator presses Open gate (handleOpenGate), so the gate opening and
+    // the greeting are the same moment — the rule the panel was told.
     setFlow("uniformPass");
     setDenyCode(null);
   }
@@ -1774,6 +1770,14 @@ export default function KioskPage() {
     setKioskState("granted");
     setSlotPhaseAt(0, "granted");
     setStatusMessage(`Welcome, ${lockedId.name}!`);
+    // The ONE place the welcome is spoken: this button press. Throttled per
+    // person so one visit is greeted once, and played before the gate awaits
+    // below so the sound starts with the press, not a second later.
+    const greetedAt = Date.now();
+    if (shouldAnnounceWelcome(welcomeRef.current, lockedId.id, greetedAt)) {
+      welcomeRef.current = { id: lockedId.id, at: greetedAt };
+      playCue("grant");
+    }
     const gateConnectedNow = gateConnectedRef.current;
     if (gateConnectedNow) {
       await openGate().catch((err) => console.warn("[Kiosk] Gate open failed:", err));

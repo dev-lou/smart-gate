@@ -124,6 +124,21 @@ describe("garmentColorStats", () => {
     expect(isNeutralGarment(stats)).toBe(false);
   });
 
+  // Reported from the gate: a plain BLACK shirt was granted as the uniform. A
+  // black garment under room light measures ~0.13–0.20 luma — above the old
+  // 0.12 floor, so it counted as grey.
+  it("rejects a black shirt lit by the room, not just a crushed black", () => {
+    for (const colour of [
+      [34, 34, 38],
+      [40, 42, 46],
+      [50, 52, 56],
+    ]) {
+      const stats = garmentColorStats(solid(colour[0], colour[1], colour[2], 64));
+      expect(stats.meanLuma).toBeLessThan(0.22);
+      expect(isNeutralGarment(stats)).toBe(false);
+    }
+  });
+
   it("skips pixels too dark to judge instead of counting them as fabric", () => {
     const stats = garmentColorStats(solid(0, 0, 0, 16));
     expect(stats.neutralFraction).toBe(0);
@@ -415,6 +430,35 @@ describe("evaluateUniformDecision", () => {
     });
     expect(decision.ok).toBe(false);
     expect(decision.reason).toBe("colour");
+  });
+
+  // A black shirt has dark pixels at the neckline too — its own cloth. The
+  // uniform's collar is dark against a much lighter body, so the two are told
+  // apart by contrast, whatever CLIP says.
+  it("refuses a black shirt even when the model is sure it is a uniform", () => {
+    const decision = evaluateUniformDecision({
+      probs: probs(0.9, 0.02, 0.005),
+      positiveIdx: POSITIVE_IDX,
+      color: {
+        neutralFraction: 1,
+        meanSaturation: 0.05,
+        meanLuma: 0.17,
+        darkTrimFraction: 0.3,
+        trimLuma: 0.15,
+      },
+    });
+    expect(decision.ok).toBe(false);
+    expect(decision.reason).toBe("colour");
+  });
+
+  it("keeps the uniform when the collar is much darker than the body", () => {
+    const decision = evaluateUniformDecision({
+      probs: probs(0.3, 0.1, 0.05),
+      positiveIdx: POSITIVE_IDX,
+      color: { ...GREY, meanLuma: 0.26, trimLuma: 0.06, darkTrimFraction: 0.05 },
+    });
+    expect(decision.ok).toBe(true);
+    expect(decision.reason).toBe("pass");
   });
 
   it("refuses a grey t-shirt: right colour, but no black collar", () => {
