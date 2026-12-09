@@ -215,6 +215,89 @@ export async function confirmGateOpen(timeoutMs = 3000): Promise<boolean> {
   return getGateState() === "OPEN";
 }
 
+// ─── Open the gate and wait for the controller's own OPEN ───
+
+export type GateOpenFailureReason =
+  | "timeout"
+  | "disconnected"
+  | "gate_error"
+  | "no_transport";
+
+export type GateOpenResult =
+  | {
+      /** The controller itself reported OPEN. */
+      ok: true;
+      reason: "open";
+      enforceable: boolean;
+    }
+  | {
+      ok: false;
+      reason: GateOpenFailureReason;
+      /**
+       * True only when this transport pushes its own state, so silence can be
+       * treated as failure. The USB serial link has no such push, and the
+       * caller must not read its silence as a broken barrier.
+       */
+      enforceable: boolean;
+    };
+
+/**
+ * Send 'O' and wait for the controller's own 'S:OPEN'.
+ *
+ * The 'K' reply proves only that the bytes arrived. A board that browns out
+ * while the servo moves sends 'K' and then resets, so 'K' must never be read
+ * as "the barrier is up". Only 'S:OPEN' is.
+ *
+ * Resolves (never rejects) false on an ERROR state, a dropped socket
+ * (reset / brownout / power loss) or the timeout.
+ */
+export function openGateAndConfirm(timeoutMs = 6000): Promise<GateOpenResult> {
+  if (activeTransport === null) {
+    return Promise.resolve({ ok: false, reason: "no_transport", enforceable: false });
+  }
+
+  const enforceable = activeTransport === "wifi";
+  const waitMs = enforceable ? timeoutMs : Math.min(timeoutMs, 2500);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let unsubscribe: (() => void) | null = null;
+
+    const finish = (result: GateOpenResult) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      unsubscribe?.();
+      resolve(result);
+    };
+
+    // Subscribe BEFORE sending, so the OPEN that lands 20 ms later is caught.
+    unsubscribe = onGateEvent((event) => {
+      if (event.type === "gate_state") {
+        if (event.data === "OPEN") finish({ ok: true, reason: "open", enforceable });
+        else if (event.data === "ERROR")
+          finish({ ok: false, reason: "gate_error", enforceable });
+        return;
+      }
+      if (event.type === "disconnected") {
+        // The controller dropped mid-move — reset, brownout or power loss.
+        finish({ ok: false, reason: "disconnected", enforceable });
+      }
+    });
+
+    timer = setTimeout(() => finish({ ok: false, reason: "timeout", enforceable }), waitMs);
+
+    resetGateState();
+    try {
+      openGate()
+        .catch(() => finish({ ok: false, reason: "no_transport", enforceable: false }));
+    } catch {
+      finish({ ok: false, reason: "no_transport", enforceable: false });
+    }
+  });
+}
+
 /**
  * Last known gate state (IDLE / OPENING / OPEN / CLOSING / ERROR).
  * Only tracked on the Wi-Fi transport (ESP32 pushes state changes).

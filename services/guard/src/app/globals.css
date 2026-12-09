@@ -11,23 +11,44 @@
 
   html,
   body {
-    @apply bg-surface-50 text-surface-900;
+    @apply text-surface-900;
     font-family: "Inter", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* Same paper as the admin console: soft blue with a fine dot grid. */
+  body {
+    background-color: var(--sg-paper);
+    background-image: radial-gradient(
+      circle at center,
+      rgba(11, 42, 91, 0.055) 1px,
+      transparent 1.1px
+    );
+    background-size: 18px 18px;
+  }
 }
 
 @layer components {
+  /* Flat sheet with a hairline edge — no blurred glass. */
   .glass-card {
-    @apply bg-white/80 backdrop-blur-xl border border-surface-200/50 shadow-sm rounded-2xl;
+    @apply rounded-[18px] border bg-white;
+    border-color: var(--sg-line);
+    box-shadow:
+      0 1px 0 rgba(11, 42, 91, 0.03),
+      0 14px 30px -26px rgba(11, 42, 91, 0.55);
   }
 
   .btn-primary {
-    @apply px-6 py-3 bg-primary-600 hover:bg-primary-500 active:bg-primary-700 
-           text-white font-semibold rounded-xl transition-all duration-200
-           disabled:opacity-50 disabled:cursor-not-allowed
-           shadow-lg shadow-primary-600/25 hover:shadow-primary-500/30;
+    @apply rounded-xl px-6 py-3 font-semibold text-white transition-colors duration-150
+           disabled:cursor-not-allowed disabled:opacity-50;
+    background: var(--sg-navy);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+
+  .btn-primary:hover {
+    background: var(--sg-blue);
   }
 
   .btn-danger {

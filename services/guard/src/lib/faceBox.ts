@@ -66,6 +66,65 @@ export function detectFaceBoxes(video: HTMLVideoElement): FaceBox[] {
   }
 }
 
+/**
+ * Detect faces in a still picture (a delivered capture or an uploaded file).
+ * Used to tell the guard whether the photo is usable before saving.
+ */
+export function detectFacesInImage(source: HTMLCanvasElement | HTMLImageElement): FaceBox[] {
+  if (!detector) return [];
+  const width = source instanceof HTMLCanvasElement ? source.width : source.naturalWidth;
+  const height = source instanceof HTMLCanvasElement ? source.height : source.naturalHeight;
+  if (!width || !height) return [];
+  try {
+    const result = detector.detect(source);
+    return (result.detections ?? []).map((det) => {
+      const box = det.boundingBox!;
+      return {
+        bbox: [
+          box.originX / width,
+          box.originY / height,
+          box.width / width,
+          box.height / height,
+        ] as [number, number, number, number],
+        confidence: det.categories?.[0]?.score ?? 0,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** True when a picture holds exactly one clear face. */
+export function hasOneClearFace(source: HTMLCanvasElement | HTMLImageElement): boolean {
+  const faces = detectFacesInImage(source).filter((f) => f.confidence >= 0.5);
+  return faces.length === 1;
+}
+
+/** Load a picked file and report whether it can give the kiosk a template. */
+export async function fileHasOneClearFace(file: File): Promise<boolean> {
+  if (!(await ensureFaceBoxDetector())) return false;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      const timer = setTimeout(() => resolve(null), 10_000);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img);
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      img.src = url;
+    });
+    if (!image) return false;
+    return hasOneClearFace(image);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Paint corner brackets + status chip for the detected boxes (or the guide oval when empty). */
 export function paintFaceBoxOverlay(
   canvas: HTMLCanvasElement,

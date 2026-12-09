@@ -18,7 +18,7 @@ const DEMO_PASSWORD = "SmartGate2026!";
  */
 const CAPABILITIES = [
   { label: "Face recognition", detail: "template per student" },
-  { label: "Uniform check", detail: "on the tablet" },
+  { label: "Face or QR", detail: "on the tablet" },
   { label: "Gate log", detail: "every entry, timed" },
 ];
 

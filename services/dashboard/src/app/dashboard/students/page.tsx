@@ -20,7 +20,6 @@ import {
   X,
   UserX,
   GraduationCap,
-  Palette,
   CheckCircle2,
   XCircle,
   Power,
@@ -32,7 +31,6 @@ import {
   Image as ImageIcon,
   QrCode,
   SwitchCamera,
-  Clock,
 } from "lucide-react";
 
 interface Student {
@@ -100,14 +98,6 @@ function parsePhotos(photoUrl: string | null): string[] {
   }
 }
 
-function formatUniformLabel(u?: string | null): string {
-  if (!u || u === "default") return "Standard";
-  return u
-    .replace(/^(cici_|cbmsd_|coag_|edu_|education_)/i, "")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 function formatDate(ts: string): string {
   const d = new Date(ts);
   return (
@@ -115,6 +105,20 @@ function formatDate(ts: string): string {
     " · " +
     d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
   );
+}
+
+/** Date alone, for the first line of a stacked table cell. */
+function dateLine(ts: string): string {
+  return new Date(ts).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+/** Time alone, for the second line of a stacked table cell. */
+function timeLine(ts: string): string {
+  return new Date(ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
 export default function StudentsPage() {
@@ -790,12 +794,11 @@ export default function StudentsPage() {
       />
 
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+      <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-black text-surface-900 tracking-tight">
-            Students
-          </h1>
-          <p className="text-surface-500 font-medium text-sm mt-1">
+          <p className="page-kicker">Roster</p>
+          <h1 className="page-title">Students</h1>
+          <p className="page-sub">
             {loading
               ? "Loading the roster…"
               : `${students.length} enrolled · ${activeCount} active — manage profiles & access`}
@@ -887,7 +890,7 @@ export default function StudentsPage() {
           </div>
 
           {/* Table */}
-          <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-x-auto">
+          <div className="panel overflow-x-auto">
             {loading ? (
               <TableSkeleton rows={7} cols={7} />
             ) : filtered.length === 0 ? (
@@ -903,29 +906,39 @@ export default function StudentsPage() {
                     ? "Try adjusting your search or department filter."
                     : "Get started by enrolling your first student — photos and profile are captured in a guided 3-step flow."}
                 </p>
-                {!search && deptFilter === "ALL" && (
+                {search || deptFilter !== "ALL" ? (
+                  <button
+                    onClick={() => {
+                      setSearch("");
+                      setDeptFilter("ALL");
+                    }}
+                    className="btn-secondary mt-5 flex items-center gap-2 text-sm"
+                  >
+                    <X className="h-4 w-4" />
+                    Clear filters
+                  </button>
+                ) : (
                   <button
                     onClick={() => setEnrollOpen(true)}
-                    className="mt-5 btn-primary text-sm flex items-center gap-2"
+                    className="btn-primary mt-5 flex items-center gap-2 text-sm"
                   >
-                    <Plus className="w-4 h-4" />
-                    Enroll first student
+                    <Plus className="h-4 w-4" />
+                    Enrol first student
                   </button>
                 )}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <table className="w-full min-w-[560px]">
                   <thead>
                     <tr className="border-b border-surface-100 bg-surface-50/50">
                       <th className="table-header">Student</th>
                       <th className="table-header">ID</th>
                       <th className="table-header">Course</th>
-                      <th className="table-header">Year · Section</th>
-                      <th className="table-header">Uniform</th>
+                      <th className="table-header hidden md:table-cell">Year · Section</th>
                       <th className="table-header">Status</th>
-                      <th className="table-header">Enrolled</th>
-                      <th className="table-header">Actions</th>
+                      <th className="table-header hidden xl:table-cell">Enrolled</th>
+                      <th className="table-header text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -959,63 +972,52 @@ export default function StudentsPage() {
                               </div>
                             </div>
                           </td>
-                          <td className="table-cell text-surface-500 font-mono font-medium text-xs">
+                          <td className="table-cell whitespace-nowrap font-mono text-xs font-medium text-surface-500">
                             {s.student_id || "—"}
                           </td>
                           <td className="table-cell text-surface-700 font-medium text-sm">
                             {s.department || "—"}
                           </td>
-                          <td className="table-cell text-surface-600 font-medium text-xs">
+                          <td className="table-cell hidden whitespace-nowrap text-xs font-medium text-surface-600 md:table-cell">
                             {s.grade || "—"}
                             {s.section ? ` · ${s.section}` : ""}
                           </td>
                           <td className="table-cell">
-                            <span className="px-2 py-1 bg-primary-50 text-primary-700 rounded-md text-xs font-bold">
-                              {formatUniformLabel(s.uniform_type)}
+                            <span className="state-badge" data-tone={s.is_active ? "on" : "off"}>
+                              <i />
+                              {s.is_active ? "Active" : "Inactive"}
                             </span>
                           </td>
-                          <td className="table-cell">
-                            <span
-                              className={`px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 w-max ${
-                                s.is_active
-                                  ? "bg-green-50 text-green-700"
-                                  : "bg-red-50 text-red-700"
-                              }`}
-                            >
-                              {s.is_active ? (
-                                <>
-                                  <CheckCircle2 className="w-3 h-3" /> Active
-                                </>
-                              ) : (
-                                <>
-                                  <XCircle className="w-3 h-3" /> Inactive
-                                </>
-                              )}
+                          <td className="table-cell hidden xl:table-cell">
+                            <span className="block text-[12px] font-semibold text-surface-700">
+                              {dateLine(s.created_at)}
+                            </span>
+                            <span className="block font-mono text-[10.5px] text-surface-400">
+                              {timeLine(s.created_at)}
                             </span>
                           </td>
-                          <td className="table-cell text-surface-500 font-medium text-xs">
-                            {formatDate(s.created_at)}
-                          </td>
+                          {/* Five actions: three fit on the first row, two drop to
+                              the second, so the column never gets cut off. */}
                           <td className="table-cell">
-                            <div className="flex gap-1.5">
+                            <div className="ml-auto flex w-[110px] flex-wrap justify-end gap-1.5 xl:w-max xl:flex-nowrap">
                               <button
                                 onClick={() => setQrStudent(s)}
                                 title="Show school-ID QR"
-                                className="p-2 rounded-lg bg-surface-50 hover:bg-primary-50 text-surface-500 hover:text-primary-600 transition-colors cursor-pointer"
+                                className="icon-btn"
                               >
                                 <QrCode className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => setViewing(s)}
                                 title="View profile"
-                                className="p-2 rounded-lg bg-surface-50 hover:bg-primary-50 text-surface-500 hover:text-primary-600 transition-colors cursor-pointer"
+                                className="icon-btn"
                               >
                                 <Eye className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => openEdit(s)}
                                 title="Edit"
-                                className="p-2 rounded-lg bg-surface-50 hover:bg-primary-50 text-surface-500 hover:text-primary-600 transition-colors cursor-pointer"
+                                className="icon-btn"
                               >
                                 <Pencil className="w-4 h-4" />
                               </button>
@@ -1023,18 +1025,14 @@ export default function StudentsPage() {
                                 onClick={() => toggleActive(s)}
                                 disabled={busyId === s.id}
                                 title={s.is_active ? "Deactivate" : "Activate"}
-                                className={`p-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
-                                  s.is_active
-                                    ? "bg-amber-50 text-amber-600 hover:bg-amber-100"
-                                    : "bg-green-50 text-green-600 hover:bg-green-100"
-                                }`}
+                                className="icon-btn"
                               >
                                 <Power className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => setDeleting(s)}
                                 title="Delete"
-                                className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors cursor-pointer"
+                                className="icon-btn is-danger"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -1053,7 +1051,7 @@ export default function StudentsPage() {
 
       {/* ─── Guests tab ─── */}
       {personTab === "guests" && (
-        <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
+        <div className="panel">
           {guestsLoading ? (
             <ListSkeleton rows={2} />
           ) : guests.length === 0 ? (
@@ -1076,16 +1074,16 @@ export default function StudentsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full min-w-[560px]">
                 <thead>
                   <tr className="border-b border-surface-100 bg-surface-50/50">
                     <th className="table-header">Guest</th>
                     <th className="table-header">Purpose</th>
-                    <th className="table-header">Contact</th>
-                    <th className="table-header">Photos</th>
+                    <th className="table-header hidden md:table-cell">Contact</th>
+                    <th className="table-header hidden xl:table-cell">Photos</th>
                     <th className="table-header">Status</th>
-                    <th className="table-header">Enrolled</th>
-                    <th className="table-header">Actions</th>
+                    <th className="table-header hidden xl:table-cell">Enrolled</th>
+                    <th className="table-header text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1128,37 +1126,31 @@ export default function StudentsPage() {
                         <td className="table-cell text-surface-700 font-medium text-sm max-w-48 truncate">
                           {g.purpose || "—"}
                         </td>
-                        <td className="table-cell text-surface-500 font-mono font-medium text-xs">
+                        <td className="table-cell hidden whitespace-nowrap font-mono text-xs font-medium text-surface-500 md:table-cell">
                           {g.contact || "—"}
                         </td>
-                        <td className="table-cell">
+                        <td className="table-cell hidden xl:table-cell">
                           <span className="px-2 py-1 bg-primary-50 text-primary-700 rounded-md text-xs font-bold">
                             {photos.length} photo{photos.length === 1 ? "" : "s"}
                           </span>
                         </td>
                         <td className="table-cell">
                           <span
-                            className={`px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 w-max ${
+                            className="state-badge"
+                            data-tone={
                               guestStatus === "active"
-                                ? "bg-green-50 text-green-700"
+                                ? "on"
                                 : guestStatus === "expired"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-red-50 text-red-700"
-                            }`}
+                                  ? "warn"
+                                  : "off"
+                            }
                           >
-                            {guestStatus === "active" ? (
-                              <>
-                                <CheckCircle2 className="w-3 h-3" /> Active
-                              </>
-                            ) : guestStatus === "expired" ? (
-                              <>
-                                <Clock className="w-3 h-3" /> Expired
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-3 h-3" /> Inactive
-                              </>
-                            )}
+                            <i />
+                            {guestStatus === "active"
+                              ? "Active"
+                              : guestStatus === "expired"
+                                ? "Expired"
+                                : "Inactive"}
                           </span>
                           {hasExpiry && (
                             <p className="text-[10px] font-semibold text-surface-400 mt-1">
@@ -1167,27 +1159,28 @@ export default function StudentsPage() {
                             </p>
                           )}
                         </td>
-                        <td className="table-cell text-surface-500 font-medium text-xs">
-                          {formatDate(g.created_at)}
+                        <td className="table-cell hidden xl:table-cell">
+                          <span className="block text-[12px] font-semibold text-surface-700">
+                            {dateLine(g.created_at)}
+                          </span>
+                          <span className="block font-mono text-[10.5px] text-surface-400">
+                            {timeLine(g.created_at)}
+                          </span>
                         </td>
                         <td className="table-cell">
-                          <div className="flex gap-1.5">
+                          <div className="ml-auto flex flex-wrap justify-end gap-1.5">
                             <button
                               onClick={() => toggleGuestActive(g)}
                               disabled={busyId === g.id}
                               title={g.is_active ? "Deactivate" : "Activate"}
-                              className={`p-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
-                                g.is_active
-                                  ? "bg-amber-50 text-amber-600 hover:bg-amber-100"
-                                  : "bg-green-50 text-green-600 hover:bg-green-100"
-                              }`}
+                              className="icon-btn"
                             >
                               <Power className="w-4 h-4" />
                             </button>
                             <button
                               onClick={() => setGuestDeleting(g)}
                               title="Delete"
-                              className="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors cursor-pointer"
+                              className="icon-btn is-danger"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1278,11 +1271,6 @@ export default function StudentsPage() {
                     icon: <Users className="w-4 h-4" />,
                     label: "Section",
                     value: viewing.section || "—",
-                  },
-                  {
-                    icon: <Palette className="w-4 h-4" />,
-                    label: "Uniform",
-                    value: formatUniformLabel(viewing.uniform_type),
                   },
                   {
                     icon: <PhoneCall className="w-4 h-4" />,

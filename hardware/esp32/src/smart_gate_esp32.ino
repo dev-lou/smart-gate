@@ -6,8 +6,14 @@
  * Hardware:
  *   - ESP32 DevKit V1 (WROOM-32)
  *   - SG90 servo on GPIO 13 (PWM) — powered from 5V/VIN pin
- *   - Physical button on GPIO 4 → GND (INPUT_PULLUP): tap = manual gate
- *     override, hold 10 s = forget Wi-Fi and reboot to defaults
+ *   - Physical button on GPIO 4 → GND (INPUT_PULLUP): tap = toggle the gate
+ *     (first press opens, the next press closes it), hold 10 s = forget Wi-Fi
+ *     and reboot to defaults
+ *   - Status LED on GPIO 2 (onboard LED on the DevKit V1):
+ *       solid on    = powered, gate idle
+ *       slow blink  = Wi-Fi provisioning (config portal in use)
+ *       fast blink  = gate open
+ *       rapid blink = gate moving, or the 10 s Wi-Fi reset is registering
  *   - Powered by any USB phone charger
  *
  * Network:
@@ -29,7 +35,9 @@
  *   ESP32 → Tablet:  'R' = ready        'K' = command ack   'B' = button pressed
  *                    'S:IDLE' / 'S:OPEN' / 'S:OPENING' / 'S:CLOSING' / 'S:ERROR'
  *
- * State machine: IDLE → OPENING → OPEN (auto-close 5s) → CLOSING → IDLE
+ * State machine: IDLE → OPENING → OPEN (stays open) → CLOSING → IDLE
+ *   The gate never closes itself — the GPIO 4 button toggles it, or the
+ *   kiosk sends 'C'.
  *
  * Libraries (Arduino IDE → Library Manager, PlatformIO → lib_deps):
  *   - "WebSockets" by Markus Sattler (links2004)
@@ -61,6 +69,8 @@ const int SERVO_CLOSE = 0;               // resting pose — the arm parks here
 const int SERVO_OPEN_DEFAULT = 180;      // full horn throw
 int servoOpenAngle = SERVO_OPEN_DEFAULT; // calibrated open pose (NVS)
 int servoTestAngle = SERVO_CLOSE;        // last angle written (bench sweep/nudge)
+int armAngle = SERVO_CLOSE;              // angle currently on the horn
+int rampFrom = SERVO_CLOSE;              // angle the current move started from
 
 // ─── Wi-Fi provisioning (SoftAP + optional upstream STA) ───
 // Everything persists in NVS ("smartgate" namespace). Hold the shared
@@ -75,6 +85,10 @@ WebServer webServer(80);
 DNSServer dnsServer;
 bool wifiResetHeld = false;
 const unsigned long WIFI_RESET_HOLD_MS = 10000; // hold-to-reset time
+// LED shows the provisioning (slow blink) state for this long after the
+// config portal is opened, so you can see the gate is being set up.
+const unsigned long PORTAL_ACTIVE_MS = 60000;
+unsigned long portalActiveUntil = 0;
 
 // ─── WebSocket Server ──────────────────────────────────────
 WebSocketsServer webSocket(81);
@@ -93,7 +107,6 @@ unsigned long stateStartTime = 0;
 
 // ─── Timing ─────────────────────────────────────────────────
 const unsigned long SERVO_TRANSIT_TIME = 1500; // ms for servo to move
-const unsigned long AUTO_CLOSE_DELAY = 5000;   // 5 seconds open
 const unsigned long BUTTON_COOLDOWN = 2000;    // Min time between presses
 const unsigned long DEBOUNCE_DELAY = 50;       // Button debounce ms
 
@@ -139,7 +152,21 @@ void setup() {
 
   // LED
   pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
+  digitalWrite(LED_PIN, HIGH); // powered on until the loop takes over
+  Serial.print("[ESP32] Status LED on GPIO ");
+  Serial.print(LED_PIN);
+  Serial.print(" -> level ");
+  Serial.println(digitalRead(LED_PIN));
+
+  // The USB port is the only supply here, and its current budget is shared
+  // with the servo on the 5 V pin. Two cuts keep the peak lower:
+  //   - a 160 MHz CPU instead of 240 MHz (~20-30 mA less)
+  //   - a capped radio transmit power: the default 19.5 dBm burst is the
+  //     biggest spike the board makes, and the tablet sits 1-2 m away.
+  setCpuFrequencyMhz(160);
+  Serial.print("[ESP32] CPU ");
+  Serial.print(getCpuFrequencyMhz());
+  Serial.println(" MHz");
 
   // Bring up the hotspot first (SSID/pass from NVS, else defaults),
   // then try to join the saved upstream network as a station.
@@ -163,7 +190,13 @@ void setup() {
   // WebSocket server
   webSocket.begin();
   webSocket.onEvent(handleWebSocketEvent);
-  Serial.println("[ESP32] WebSocket server on ws://192.168.4.1:81");
+  // Drop dead tablet sockets. Without a heartbeat the library keeps every
+  // client that vanished (tablet slept, page reloaded, Wi-Fi dropped) in its
+  // table, and four stale entries make the gate refuse every new connection
+  // until it is rebooted. Ping every 15 s, wait 3 s for the pong, and give up
+  // on that client after 2 misses.
+  webSocket.enableHeartbeat(15000, 3000, 2);
+  Serial.println("[ESP32] WebSocket server on ws://192.168.4.1:81 (heartbeat on)");
 
   // Signal ready (broadcast once someone connects; also over Serial)
   Serial.println("R");
@@ -228,8 +261,7 @@ void handleCommand(char cmd) {
         transitionTo(STATE_CLOSING);
         sendToTablet("K");
       } else if (currentState == STATE_OPENING) {
-        // Interrupt opening — immediately close
-        gateServo.write(SERVO_CLOSE);
+        // Interrupt opening — ramp back down from wherever the horn is now.
         transitionTo(STATE_CLOSING);
         sendToTablet("K");
       }
@@ -258,6 +290,10 @@ void handleCommand(char cmd) {
 
     case 'M': // centre the horn (90 deg)
       if (currentState == STATE_IDLE) writeServoAngle(90);
+      break;
+
+    case 'L': // LED self-test: 2 s HIGH / 2 s LOW x3 (lights either polarity)
+      runLedTest();
       break;
 
     case '+': // nudge 15 deg open
@@ -304,9 +340,15 @@ void handleSerialCommands() {
 // the signal wire, the servo supply or a missing common ground. These helpers
 // drive the horn directly so a wiring fault can be told apart from a logic one.
 
+// Every horn move goes through here so `armAngle` always matches the hardware.
+void writeHorn(int angle) {
+  armAngle = constrain(angle, 0, 180);
+  gateServo.write(armAngle);
+}
+
 void writeServoAngle(int angle) {
   servoTestAngle = constrain(angle, 0, 180);
-  gateServo.write(servoTestAngle);
+  writeHorn(servoTestAngle);
   Serial.print("[ESP32] Servo -> ");
   Serial.print(servoTestAngle);
   Serial.print(" deg");
@@ -383,8 +425,7 @@ void scanPins(unsigned long durationMs) {
   pinMode(LED_PIN, OUTPUT);
 }
 
-void runServoSweep() {
-  Serial.println("[ESP32] Servo sweep 0 -> 180 -> 0 (watch the horn)");
+void runServoSweep() {  Serial.println("[ESP32] Servo sweep 0 -> 180 -> 0 (watch the horn)");
   const int path[] = {0, 30, 60, 90, 120, 150, 180, 120, 60, 0};
   for (unsigned int i = 0; i < sizeof(path) / sizeof(path[0]); i++) {
     writeServoAngle(path[i]);
@@ -394,9 +435,37 @@ void runServoSweep() {
   Serial.println("[ESP32] Sweep done - no movement means signal, power or ground");
 }
 
+// Drives GPIO 2 hard for 2 s HIGH / 2 s LOW, three rounds, printing the pin's
+// latched level each phase. Lights whether the LED is wired pin -> LED -> GND
+// (active high) or 3V3 -> LED -> pin (active low), so a wiring/polarity fault
+// is told apart from the code.
+void runLedTest() {
+  Serial.print("[ESP32] LED test on GPIO ");
+  Serial.print(LED_PIN);
+  Serial.println(" - 2 s HIGH / 2 s LOW, 3 rounds");
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    Serial.print("[ESP32] GPIO");
+    Serial.print(LED_PIN);
+    Serial.print(" = HIGH (reads ");
+    Serial.print(digitalRead(LED_PIN));
+    Serial.println(")");
+    delay(2000);
+    digitalWrite(LED_PIN, LOW);
+    Serial.print("[ESP32] GPIO");
+    Serial.print(LED_PIN);
+    Serial.print(" = LOW (reads ");
+    Serial.print(digitalRead(LED_PIN));
+    Serial.println(")");
+    delay(2000);
+  }
+  Serial.println("[ESP32] LED test done");
+}
+
 // ─── Button Handler (debounced, pull-up) ────────────────────
-// Tap = manual gate override. Hold 10 s = forget Wi-Fi, reboot to
-// defaults (LED fast-blinks after ~1.5 s so the hold reads as intentional).
+// Tap = toggle the gate: IDLE opens it, OPEN (or OPENING) closes it again.
+// Hold 10 s = forget Wi-Fi, reboot to defaults (LED fast-blinks after ~1.5 s
+// so the hold reads as intentional).
 
 void handleButton() {
   static int stableState = HIGH;
@@ -422,7 +491,12 @@ void handleButton() {
         lastButtonPressTime = now;
         sendToTablet("B"); // Notify tablet
         if (currentState == STATE_IDLE) {
-          transitionTo(STATE_OPENING);
+          transitionTo(STATE_OPENING); // press 1: open
+        } else if (currentState == STATE_OPEN) {
+          transitionTo(STATE_CLOSING); // press 2: close
+        } else if (currentState == STATE_OPENING) {
+          // Pressed again mid-swing — reverse and close
+          transitionTo(STATE_CLOSING);
         }
       }
     } else {
@@ -454,9 +528,20 @@ void handleButton() {
 // ─── State Machine ──────────────────────────────────────────
 
 void transitionTo(GateState newState) {
+  rampFrom = armAngle; // the ramp starts where the horn actually is
   currentState = newState;
   stateStartTime = millis();
   sendState(); // Broadcast every state change (feedback loop)
+}
+
+// Spread a move over its full transit time instead of snapping to the target.
+// An SG90 that jumps 0 -> 180 pulls its stall current for a moment, and that
+// dip on a shared 5 V rail is what resets the ESP32 (brownout). Same travel,
+// same 1.5 s, much smaller current peak.
+int rampAngle(int target, unsigned long elapsed) {
+  if (elapsed >= SERVO_TRANSIT_TIME) return target;
+  long span = (long)target - (long)rampFrom;
+  return rampFrom + (int)(span * (long)elapsed / (long)SERVO_TRANSIT_TIME);
 }
 
 void updateStateMachine() {
@@ -468,21 +553,19 @@ void updateStateMachine() {
       break;
 
     case STATE_OPENING:
-      gateServo.write(servoOpenAngle);
+      writeHorn(rampAngle(servoOpenAngle, elapsed));
       if (elapsed >= SERVO_TRANSIT_TIME) {
         transitionTo(STATE_OPEN);
       }
       break;
 
     case STATE_OPEN:
-      // Auto-close after delay
-      if (elapsed >= AUTO_CLOSE_DELAY) {
-        transitionTo(STATE_CLOSING);
-      }
+      // Holds open until the GPIO 4 button is pressed again or the kiosk
+      // sends 'C' — the gate never closes on a timer.
       break;
 
     case STATE_CLOSING:
-      gateServo.write(SERVO_CLOSE);
+      writeHorn(rampAngle(SERVO_CLOSE, elapsed));
       if (elapsed >= SERVO_TRANSIT_TIME) {
         transitionTo(STATE_IDLE);
       }
@@ -542,6 +625,13 @@ void startAccessPoint() {
     apPass = DEFAULT_AP_PASS;
     WiFi.softAP(apSsid.c_str(), apPass.c_str());
   }
+  // Cap the radio power AFTER the hotspot starts: softAP() resets it to the
+  // 19.5 dBm default, which is why setting it before had no effect.
+  WiFi.setTxPower(WIFI_POWER_11dBm);
+  Serial.print("[ESP32] Wi-Fi TX power ");
+  Serial.print((int)WiFi.getTxPower());
+  Serial.println(" (0.25 dBm units; 44 = 11 dBm)");
+
   Serial.print("[ESP32] Hotspot ready: ");
   Serial.print(apSsid);
   Serial.print(" -> http://");
@@ -679,6 +769,7 @@ void sendPortalPage(const String &inner, const char *title, int code = 200) {
 }
 
 void handlePortalRoot() {
+  portalActiveUntil = millis() + PORTAL_ACTIVE_MS; // LED: slow blink while provisioning
   // Scan for nearby networks — blocking (~2-4 s) but this page is only
   // opened while provisioning, never during normal gate operation.
   int found = WiFi.scanNetworks();
@@ -882,26 +973,35 @@ void handlePortalReset() {
 
 // ─── LED Status ─────────────────────────────────────────────
 
+// LED (GPIO 2) meanings, highest priority first:
+//   reset hold   → rapid blink (100 ms) so the 10 s hold is obvious
+//   error        → 250 ms blink
+//   gate open    → fast blink (120 ms)
+//   moving       → medium blink (200 ms)
+//   provisioning → slow blink (450 ms) for 60 s after the portal is opened
+//   idle         → solid on ("powered and healthy")
 void updateStatusLED() {
-  if (wifiResetHeld) { // fast blink while the Wi-Fi reset button is held
+  if (wifiResetHeld) { // rapid blink while the Wi-Fi reset button is held
     digitalWrite(LED_PIN, (millis() / 100) % 2 == 0 ? HIGH : LOW);
     return;
   }
-  switch (currentState) {
-    case STATE_IDLE:
-      digitalWrite(LED_PIN, LOW);
-      break;
-    case STATE_OPENING:
-    case STATE_CLOSING:
-      digitalWrite(LED_PIN, (millis() / 200) % 2 == 0 ? HIGH : LOW);
-      break;
-    case STATE_OPEN:
-      digitalWrite(LED_PIN, HIGH);
-      break;
-    case STATE_ERROR:
-      digitalWrite(LED_PIN, (millis() / 500) % 2 == 0 ? HIGH : LOW);
-      break;
+  if (currentState == STATE_ERROR) {
+    digitalWrite(LED_PIN, (millis() / 250) % 2 == 0 ? HIGH : LOW);
+    return;
   }
+  if (currentState == STATE_OPEN) { // high frequency: the arm is up
+    digitalWrite(LED_PIN, (millis() / 120) % 2 == 0 ? HIGH : LOW);
+    return;
+  }
+  if (currentState == STATE_OPENING || currentState == STATE_CLOSING) {
+    digitalWrite(LED_PIN, (millis() / 200) % 2 == 0 ? HIGH : LOW);
+    return;
+  }
+  if ((long)(portalActiveUntil - millis()) > 0) { // slow blink: provisioning
+    digitalWrite(LED_PIN, (millis() / 450) % 2 == 0 ? HIGH : LOW);
+    return;
+  }
+  digitalWrite(LED_PIN, HIGH); // powered, idle
 }
 
 // ─── Utility ────────────────────────────────────────────────

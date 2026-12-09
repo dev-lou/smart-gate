@@ -1,0 +1,46 @@
+/*
+ * Smart Gate design tokens
+ * ========================
+ * One source for the blue, gold, ink and paper that the kiosk, the guard
+ * station and the admin console all use. The values come from the kiosk, which
+ * follows the ISUFST seal: deep navy, signal blue, white paper and a thin brass
+ * rule.
+ *
+ * Change a value here and all three apps follow on the next build.
+ */
+
+:root {
+  /* ── Core palette ─────────────────────────────────────── */
+  --sg-navy: #0b2a5b;
+  --sg-navy-deep: #071d40;
+  --sg-blue: #1a56c4;
+  --sg-blue-soft: #e8eefb;
+
+  /* The brass rule and the lighter gold used for italic words. */
+  --sg-gold: #c8a45c;
+  --sg-gold-soft: #e9d3a0;
+
+  /* ── Text ─────────────────────────────────────────────── */
+  --sg-ink: #0f1b2d;
+  --sg-muted: #5b6b82;
+
+  /* ── Lines and surfaces ───────────────────────────────── */
+  --sg-white: #ffffff;
+  --sg-paper: #f5f8fd;
+  --sg-line: #dde5f2;
+  --sg-line-soft: #e9eff8;
+
+  /* ── Result colours ───────────────────────────────────── */
+  --sg-ok: #0f7a45;
+  --sg-no: #b3261e;
+  --sg-warn: #b07c24;
+
+  /* ── Shape ────────────────────────────────────────────── */
+  --sg-radius-card: 18px;
+  --sg-radius-sheet: 26px;
+  --sg-radius-control: 12px;
+
+  /* ── Paper: the dot grid shared by every white sheet ──── */
+  --sg-dot-ink: rgba(11, 42, 91, 0.1);
+  --sg-dot-size: 16px;
+}

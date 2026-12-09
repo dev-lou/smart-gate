@@ -5,20 +5,23 @@ module.exports = {
     extend: {
       fontFamily: {
         sans: ["Inter", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+        serif: ["Source Serif 4", "Georgia", "serif"],
       },
       colors: {
+        // ISUFST blue. The console and the kiosk share one palette.
         primary: {
-          50: "#eef2ff",
-          100: "#e0e7ff",
-          200: "#c7d2fe",
-          300: "#a5b4fc",
-          400: "#818cf8",
-          500: "#6366f1",
-          600: "#4f46e5",
-          700: "#1d4ed8",
-          800: "#1e40af",
-          900: "#1e3a8a",
-          950: "#172554",
+          50: "#eef4ff",
+          100: "#dce7fb",
+          200: "#c2d6f7",
+          300: "#94b4ef",
+          400: "#5d8ee3",
+          500: "#2f6fd4",
+          600: "#1a56c4",
+          700: "#14459f",
+          800: "#123a82",
+          900: "#122f66",
+          950: "#0b2a5b",
         },
         surface: {
           50: "#f8fafc",

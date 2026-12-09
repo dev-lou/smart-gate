@@ -1,0 +1,10 @@
+{
+  "name": "@smart-gate/tokens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared colour and paper tokens for the kiosk, guard station and admin console",
+  "style": "tokens.css",
+  "files": [
+    "tokens.css"
+  ]
+}

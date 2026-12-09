@@ -99,7 +99,7 @@ pnpm install
    - `007` — gate feedback (`gate_state`) + `kiosk_heartbeats`
    - `008` — Storage policies for Guard photo upload (**required**)
    - `009` — school branding + kiosk voice toggle
-   - `014` — face-match threshold raised to 0.70
+   - `014` — face-match threshold raised to 0.70 (later set to 0.68 by `018`)
    - `015` — guest e-pass fields, lockdown mode, explainable decision columns
    - `018` — school-ID QR fallback + face-match threshold floor
 

@@ -18,11 +18,16 @@ importers:
         specifier: ^5.3.3
         version: 5.9.3
 
+  packages/tokens: {}
+
   services/dashboard:
     dependencies:
       '@mediapipe/tasks-vision':
         specifier: 0.10.18
         version: 0.10.18
+      '@smart-gate/tokens':
+        specifier: workspace:^
+        version: link:../../packages/tokens
       '@supabase/supabase-js':
         specifier: ^2.39.0
         version: 2.110.7
@@ -87,6 +92,9 @@ importers:
       '@mediapipe/tasks-vision':
         specifier: 0.10.18
         version: 0.10.18
+      '@smart-gate/tokens':
+        specifier: workspace:^
+        version: link:../../packages/tokens
       '@supabase/supabase-js':
         specifier: ^2.39.0
         version: 2.110.7
@@ -130,6 +138,9 @@ importers:
       '@mediapipe/tasks-vision':
         specifier: ^0.10.18
         version: 0.10.35
+      '@smart-gate/tokens':
+        specifier: workspace:^
+        version: link:../../packages/tokens
       '@supabase/supabase-js':
         specifier: ^2.39.0
         version: 2.110.7

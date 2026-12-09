@@ -65,7 +65,7 @@ One page. Follow this order and the live demo cannot fail.
 | "System Fault" / camera error | Tap **Reboot Terminal** → re-grant camera |
 | Gate won't connect / pill stuck on "Connect Gate" | Tablet not on `SmartGate-Gate1`, or ESP32 unpowered → check LED blinks, rejoin hotspot |
 | No sound on grant/deny | Gear → Operator Panel → **Voice ON**. Still silent: reboot tablet and do Tap-to-Start again (audio needs one tap after boot) |
-| Subject never recognised | Hold still for the full ~2.5 s confirmation; check lighting; confirm the student is enrolled with 5 angles. If a *stranger* is being matched, raise `face_recognition_threshold` in Settings — but re-test first |
+| Subject never recognised | Hold still for the full ~3 s confirmation window; check lighting; confirm the student is enrolled with 5 angles. If a *stranger* is being matched, raise `face_recognition_threshold` in Settings — but re-test first |
 | Two lookalikes keep failing | That is the 0.08 margin working. Enrol clearer angles rather than lowering it |
 | Guest denied unexpectedly | Check `valid_until` — the kiosk denies on the server clock |
 | Everyone denied at once | Lockdown is on. Settings → `lockdown_mode = false` |
@@ -81,7 +81,7 @@ One page. Follow this order and the live demo cannot fail.
 ```bash
 pnpm dev          # all 3 services (dashboard :3000, guard :3001, kiosk :3002)
 pnpm typecheck    # TS check, all services
-cd services/kiosk && npx vitest run   # 146 unit tests (+ 15 dashboard)
+cd services/kiosk && npx vitest run   # 184 unit tests (+ 15 dashboard, 199 total)
 pnpm build        # production build, all services
 pnpm preflight    # audit the live database before the demo
 ```

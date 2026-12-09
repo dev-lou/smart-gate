@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
-  ShieldCheck,
   AlertTriangle,
   SearchX,
   Clock,
@@ -21,8 +20,6 @@ interface Heartbeat {
   kiosk_id: string;
   kiosk_name: string | null;
   camera_ok: boolean;
-  gate_connected: boolean;
-  gate_state: string | null;
   students_count: number;
   unsynced_logs: number;
   last_sync: string | null;
@@ -115,13 +112,12 @@ export default function HealthPage() {
 
   return (
     <div>
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+      <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-black text-surface-900 tracking-tight">
-            Kiosk Health
-          </h1>
-          <p className="text-surface-500 font-medium text-sm mt-1">
-            Live status of the Gate 01 kiosk (auto-refreshes every 15s)
+          <p className="page-kicker">Station health</p>
+          <h1 className="page-title">Kiosk health</h1>
+          <p className="page-sub">
+            Live status of the Gate 01 kiosk · refreshes every 15 seconds
           </p>
         </div>
         <button onClick={loadHeartbeats} className="btn-secondary text-sm flex items-center gap-2">
@@ -176,7 +172,7 @@ export default function HealthPage() {
       {/* The kiosk */}
       {loading ? (
         <div
-          className="bg-white rounded-2xl shadow-sm border border-surface-200 p-6"
+          className="glass-card p-6"
           role="status"
           aria-label="Loading kiosk status"
         >
@@ -195,7 +191,7 @@ export default function HealthPage() {
           </div>
         </div>
       ) : !live ? (
-        <div className="bg-white rounded-2xl shadow-sm border border-surface-200 p-16 flex flex-col items-center justify-center text-center">
+        <div className="glass-card flex flex-col items-center justify-center p-16 text-center">
           <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">
             <SearchX className="w-10 h-10 text-surface-300" />
           </div>
@@ -244,15 +240,6 @@ export default function HealthPage() {
                 {live.camera_ok ? "OK" : "FAIL"}
               </span>
             </div>
-            <div className="flex items-center gap-2 text-surface-600 font-medium">
-              <ShieldCheck className="w-4 h-4 text-surface-400" />
-              Gate:{" "}
-              {live.gate_connected ? (
-                <span className="text-green-600 font-bold">{live.gate_state || "CONNECTED"}</span>
-              ) : (
-                <span className="text-red-500 font-bold">NOT LINKED</span>
-              )}
-            </div>
             <div className="text-surface-600 font-medium">
               Profiles: <span className="font-bold text-surface-900">{live.students_count}</span>
             </div>
@@ -293,7 +280,7 @@ export default function HealthPage() {
 
       {/* Older rows are leftovers, not a fleet — collapsed out of the way */}
       {stale.length > 0 && (
-        <div className="mt-6 bg-white rounded-2xl shadow-sm border border-surface-200 p-6">
+        <div className="glass-card mt-6 p-6">
           <div className="flex items-center gap-2.5 mb-2">
             <History className="w-4 h-4 text-surface-400" />
             <h3 className="font-bold text-surface-900 text-sm">

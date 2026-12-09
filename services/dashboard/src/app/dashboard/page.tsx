@@ -140,9 +140,9 @@ export default function DashboardPage() {
       tint: "bg-violet-50 text-violet-600 border-violet-100",
     },
     {
-      label: "Active Gates",
+      label: "Kiosks Reporting",
       value: `${stats.activeGates}/${stats.totalGates}`,
-      sub: stats.totalGates === 0 ? "no kiosks reporting yet" : "kiosks online now",
+      sub: stats.totalGates === 0 ? "no kiosk reporting yet" : "online in the last 15 minutes",
       icon: Wifi,
       tint: "bg-amber-50 text-amber-600 border-amber-100",
     },
@@ -151,47 +151,44 @@ export default function DashboardPage() {
   return (
     <div>
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-2xl lg:text-3xl font-black text-surface-900 tracking-tight">
-          Overview
-        </h1>
-        <p className="text-surface-500 font-medium text-sm mt-1">
-          Live snapshot of your smart gate system
+      <div className="page-head">
+        <p className="page-kicker">Admin console · Gate 01</p>
+        <h1 className="page-title">Campus overview</h1>
+        <p className="page-sub">
+          Records, reads and station health at a glance.
         </p>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-8">
+      <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {statCards.map((card) => (
-          <div key={card.label} className="glass-card p-5 hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-between mb-4">
-              <p className="text-sm font-semibold text-surface-500">{card.label}</p>
+          <div key={card.label} className="stat-card">
+            <div className="flex items-start justify-between gap-3">
+              <p className="stat-label">{card.label}</p>
               <div
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center ${card.tint}`}
+                className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border ${card.tint}`}
               >
-                <card.icon className="w-5 h-5" />
+                <card.icon className="h-4 w-4" />
               </div>
             </div>
-            <p className="text-3xl font-black text-surface-900 tracking-tight">{card.value}</p>
-            <p className="text-xs font-medium text-surface-400 mt-1">{card.sub}</p>
+            <p className="stat-value mt-4">{card.value}</p>
+            <p className="mt-2 text-[11.5px] font-semibold text-surface-400">{card.sub}</p>
           </div>
         ))}
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
         {/* Recent activity */}
-        <div className="xl:col-span-3 bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
-          <div className="px-6 py-4 border-b border-surface-100 flex items-center justify-between">
-            <h2 className="font-bold text-surface-900 text-sm flex items-center gap-2">
-              <Activity className="w-4 h-4 text-primary-600" />
-              Recent Access Activity
-            </h2>
+        <div className="panel xl:col-span-3">
+          <div className="panel-head">
+            <Activity className="h-3.5 w-3.5 text-primary-600" />
+            <h2 className="panel-title">Recent access activity</h2>
             <Link
               href="/dashboard/logs"
-              className="text-xs font-bold text-primary-600 hover:text-primary-500 flex items-center gap-1 transition-colors"
+              className="ml-auto flex items-center gap-1 text-[11px] font-bold text-primary-700 transition-colors hover:text-primary-500"
             >
               View all
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           {recentLogs.length === 0 ? (
@@ -201,15 +198,21 @@ export default function DashboardPage() {
               </div>
               <p className="font-bold text-surface-900 text-sm">No access activity yet</p>
               <p className="text-surface-500 font-medium text-xs mt-1">
-                Grants & denials from kiosks will appear here as they sync.
+                Grants and denials from the kiosk will appear here as they sync.
               </p>
+              <Link
+                href="/dashboard/students"
+                className="btn-secondary mt-4 inline-flex items-center gap-2 text-sm"
+              >
+                Enrol a student
+              </Link>
             </div>
           ) : (
-            <div className="divide-y divide-surface-50">
+            <div className="divide-y divide-[#eef2f9]">
               {recentLogs.map((log) => (
                 <div
                   key={log.id}
-                  className="flex items-center gap-3.5 px-6 py-3.5 hover:bg-surface-50/60 transition-colors"
+                  className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-[#f7fafe] sm:px-6"
                 >
                   <div
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
@@ -269,7 +272,7 @@ export default function DashboardPage() {
             </div>
             <p className="font-bold text-surface-900">Settings</p>
             <p className="text-xs font-medium text-surface-500 mt-0.5">
-              Recognition threshold, gate timing & policy
+              Recognition threshold, entry policy & sync
             </p>
           </Link>
 
@@ -290,7 +293,7 @@ export default function DashboardPage() {
             <p className="font-bold text-surface-900">Kiosk Health</p>
             <p className="text-xs font-medium text-surface-500 mt-0.5">
               {stats.activeGates > 0
-                ? `${stats.activeGates} kiosk(s) online — camera, gate & sync status`
+                ? `${stats.activeGates} kiosk(s) online — camera and sync status`
                 : "No kiosk reporting yet — open the kiosk app to register"}
             </p>
           </Link>
@@ -307,28 +310,30 @@ export default function DashboardPage() {
             </div>
             <p className="font-bold text-surface-900">Access Logs</p>
             <p className="text-xs font-medium text-surface-500 mt-0.5">
-              Grants, denials & manual overrides
+              Every grant and denial, timed
             </p>
           </Link>
         </div>
       </div>
 
       {/* Quick action banner */}
-      <div className="mt-8 bg-surface-900 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="mt-8 flex flex-col justify-between gap-5 rounded-[18px] border border-[#123a82] bg-primary-950 p-6 sm:flex-row sm:items-center">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-primary-600 flex items-center justify-center shrink-0">
-            <Plus className="w-6 h-6 text-white" />
+          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] border border-white/15 bg-white/[0.07]">
+            <Plus className="h-5 w-5 text-white" />
           </div>
           <div>
-            <p className="font-bold text-white">Need to enroll a student?</p>
-            <p className="text-sm font-medium text-surface-400">
-              The same 3-step flow as the Guard Station — photos, info, review.
+            <p className="display-serif text-[19px] font-semibold text-white">
+              Need to enrol a student?
+            </p>
+            <p className="mt-0.5 text-[13px] font-medium text-primary-200/80">
+              Same three steps as the Guard Station — photos, details, review.
             </p>
           </div>
         </div>
         <Link
           href="/dashboard/students"
-          className="px-5 py-2.5 bg-primary-600 hover:bg-primary-500 text-white rounded-xl text-sm font-bold transition-colors text-center shrink-0"
+          className="shrink-0 rounded-xl border border-white/15 bg-white px-5 py-2.5 text-center text-[13px] font-bold text-primary-950 transition-colors hover:bg-primary-100"
         >
           Go to Students
         </Link>

@@ -85,7 +85,7 @@ export function GuardLoginView({
               <span className="text-white/40">Log every pass.</span>
             </h1>
             <p className="mt-5 max-w-sm text-[13px] leading-relaxed text-white/50">
-              Renew a visitor's pass, enrol a new student, or take over the gate for a shift.
+              Renew a visitor's pass, enrol a new student, or open a shift at the counter.
             </p>
 
             {/* On a phone the hero exists to brand the form, not to fill the
@@ -95,7 +95,7 @@ export function GuardLoginView({
               {[
                 { label: "Visitor passes", detail: "renew, not re-enrol" },
                 { label: "Enrollment", detail: "photo and QR" },
-                { label: "Gate control", detail: "manual override" },
+                { label: "Entry log", detail: "every read, timed" },
               ].map((item) => (
                 <div key={item.label} className="bg-surface-950/85 px-3 py-3.5">
                   <dt className="text-[11px] font-semibold leading-tight text-white/80">
@@ -134,7 +134,7 @@ export function GuardLoginView({
             Take the desk
           </h2>
           <p className="mt-1.5 text-[13px] text-surface-500">
-            Sign in to enrol, renew and control the gate.
+            Sign in to enrol, renew and read the entry log.
           </p>
 
           <form onSubmit={onSubmit} className="mt-8 space-y-4">

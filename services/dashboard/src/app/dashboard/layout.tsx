@@ -185,7 +185,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </div>
 
-        <div className="relative flex-1 bg-surface-50 lg:rounded-l-[26px]">
+        <div className="paper relative flex-1 lg:rounded-l-[26px]">
           <div className="h-16 border-b border-surface-200/60 bg-white/80 lg:rounded-tl-[26px]" />
           <div className="p-4 sm:p-6 lg:p-8">
             <Skeleton className="h-8 w-52 rounded-xl" />
@@ -218,14 +218,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* ─── Sidebar (drawer on mobile, static on desktop) ─── */}
         <aside
-          className={`w-[272px] shrink-0 flex flex-col fixed lg:sticky top-0 h-screen z-50 transition-transform duration-300 lg:translate-x-0 bg-gradient-to-b from-surface-900 via-surface-950 to-surface-950 text-surface-100 ${
+          className={`w-[272px] shrink-0 flex flex-col fixed lg:sticky top-0 h-screen z-50 transition-transform duration-300 lg:translate-x-0 text-surface-100 ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           }`}
+          style={{
+            background: "linear-gradient(178deg, #0b2a5b 0%, #0a2350 42%, #061735 100%)",
+          }}
         >
-          {/* Ambient light at the top + the lit hairline down the right edge */}
+          {/* A fine dot field and one gold keyline give the rail depth without
+              a blurred glow. */}
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            <div className="absolute -left-20 -top-24 h-56 w-56 rounded-full bg-primary-600/25 blur-3xl" />
-            <div className="absolute right-0 inset-y-0 w-px bg-gradient-to-b from-transparent via-white/15 to-transparent" />
+            <div
+              className="absolute inset-0 opacity-70"
+              style={{
+                backgroundImage:
+                  "radial-gradient(circle at center, rgba(255,255,255,0.09) 1px, transparent 1.1px)",
+                backgroundSize: "18px 18px",
+              }}
+            />
+            <div className="absolute right-0 inset-y-0 w-px bg-white/10" />
           </div>
 
           {/* Brand */}
@@ -383,13 +394,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             dark page stays visible around its rounded corner at every scroll
             depth. The edge is the panel's own border, which follows the curve
             and is never covered by the sticky topbar. */}
-        <div className="relative flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-50 lg:my-3 lg:mr-3 lg:rounded-[26px] lg:border-l-[3px] lg:border-primary-500/60 lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85)]">
+        <div className="paper relative flex-1 min-w-0 flex flex-col overflow-hidden lg:my-3 lg:mr-3 lg:rounded-[26px] lg:border-l-[3px] lg:border-primary-400/70 lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85)]">
           <div className="flex-1 overflow-y-auto overscroll-contain">
             {/* Topbar. Opaque on purpose: a translucent, backdrop-blurred bar
               samples the dark rail beside it and smears a dark band over the
               panel's edge once it sticks. */}
-            <header className="relative h-16 bg-white border-b border-surface-200/60 flex items-center justify-between gap-2 px-4 sm:px-6 lg:px-8 sticky top-0 z-30">
-              <div className="flex items-center gap-2 text-surface-500 min-w-0">
+            <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-[#e3eaf5] bg-white/95 px-4 backdrop-blur-[2px] sm:px-6 lg:px-8">
+              <div className="flex min-w-0 items-center gap-2 text-surface-500">
                 <button
                   onClick={() => setSidebarOpen(true)}
                   className="p-2 -ml-1 rounded-xl text-surface-600 hover:bg-surface-100 transition-colors lg:hidden shrink-0"

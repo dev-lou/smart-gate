@@ -4,7 +4,13 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import type { User } from "@supabase/supabase-js";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import { GuardLoginView } from "./guard-login";
-import { ensureFaceBoxDetector, detectFaceBoxes, paintFaceBoxOverlay } from "@/lib/faceBox";
+import {
+  ensureFaceBoxDetector,
+  detectFaceBoxes,
+  fileHasOneClearFace,
+  hasOneClearFace,
+  paintFaceBoxOverlay,
+} from "@/lib/faceBox";
 import {
   Shield,
   Camera,
@@ -104,6 +110,11 @@ interface PhotoSlot {
   file: File | null;
   preview: string | null;
   capturing: boolean;
+  /**
+   * True when the photo holds one clear face, so the kiosk can build a
+   * template from it. `null` means "not read yet".
+   */
+  faceOk: boolean | null;
 }
 
 // ─── Types ──────────────────────────────────────────────────
@@ -297,6 +308,7 @@ export default function GuardPage() {
       file: null,
       preview: null,
       capturing: false,
+      faceOk: null,
     })),
   );
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(null);
@@ -502,9 +514,20 @@ export default function GuardPage() {
       const old = prev[slotIndex];
       if (old.preview) URL.revokeObjectURL(old.preview);
       return prev.map((s, i) =>
-        i === slotIndex ? { ...s, file, preview: URL.createObjectURL(file), capturing: false } : s,
+        i === slotIndex
+          ? { ...s, file, preview: URL.createObjectURL(file), capturing: false, faceOk: null }
+          : s,
       );
     });
+    // Read the picture the same way the kiosk will: only a photo with one clear
+    // face can become a template there.
+    void fileHasOneClearFace(file)
+      .then((ok) =>
+        setPhotoSlots((prev) =>
+          prev.map((s, i) => (i === slotIndex && s.file === file ? { ...s, faceOk: ok } : s)),
+        ),
+      )
+      .catch(() => undefined);
     setSyncing({ status: "idle", message: "" });
     // Allow picking the same file again later
     event.target.value = "";
@@ -523,6 +546,7 @@ export default function GuardPage() {
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0);
+    const faceOk = hasOneClearFace(canvas);
 
     canvas.toBlob(
       (blob) => {
@@ -534,7 +558,9 @@ export default function GuardPage() {
 
         setPhotoSlots((prev) =>
           prev.map((slot, i) =>
-            i === activeSlotIndex ? { ...slot, file, preview: previewUrl, capturing: false } : slot,
+            i === activeSlotIndex
+              ? { ...slot, file, preview: previewUrl, capturing: false, faceOk }
+              : slot,
           ),
         );
 
@@ -556,7 +582,7 @@ export default function GuardPage() {
     if (slot.preview) URL.revokeObjectURL(slot.preview);
     setPhotoSlots((prev) =>
       prev.map((s, i) =>
-        i === slotIndex ? { ...s, file: null, preview: null, capturing: false } : s,
+        i === slotIndex ? { ...s, file: null, preview: null, capturing: false, faceOk: null } : s,
       ),
     );
   };
@@ -572,6 +598,7 @@ export default function GuardPage() {
         file: null,
         preview: null,
         capturing: false,
+        faceOk: null,
       })),
     );
     setForm({
@@ -1218,7 +1245,7 @@ export default function GuardPage() {
                 <span className="text-primary-300">{schoolName}</span>
                 <span className="mx-1.5 hidden 2xl:inline">·</span>
                 <span className="hidden 2xl:inline">
-                  Guest biometric enrollment & turnstile access
+                  Guest biometric enrollment & access
                 </span>
               </p>
             </div>
@@ -1707,11 +1734,25 @@ export default function GuardPage() {
 
                               {/* Photo status indicator */}
                               <div className="flex items-center gap-2 mt-2">
-                                {isTaken ? (
+                                {isTaken && slot.faceOk === true ? (
                                   <>
                                     <CheckCircle2 className="w-4 h-4 text-green-600" />
                                     <span className="text-xs font-bold text-green-700">
-                                      Captured
+                                      Face ready
+                                    </span>
+                                  </>
+                                ) : isTaken && slot.faceOk === false ? (
+                                  <>
+                                    <AlertTriangle className="w-4 h-4 text-amber-500" />
+                                    <span className="text-xs font-bold text-amber-600">
+                                      No clear face
+                                    </span>
+                                  </>
+                                ) : isTaken ? (
+                                  <>
+                                    <CheckCircle2 className="w-4 h-4 text-surface-400" />
+                                    <span className="text-xs font-bold text-surface-500">
+                                      Checking…
                                     </span>
                                   </>
                                 ) : activeSlotIndex === index ? (
@@ -1982,7 +2023,7 @@ export default function GuardPage() {
                             <span className="text-xs text-surface-500 font-medium block">
                               Policy Check
                             </span>
-                            <span className="font-medium text-surface-800">Face + pass only</span>
+                            <span className="font-medium text-surface-800">Face, QR or pass</span>
                           </div>
                         </div>
                       </div>
@@ -2061,8 +2102,8 @@ export default function GuardPage() {
                       <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3">
                         <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                         <p className="text-xs text-emerald-800 font-medium">
-                          All steps completed. Submitting will register the guest and distribute
-                          biometric models to connected turnstiles.
+                          All steps completed. Submitting will register the guest and send the
+                          pass to the gate terminal.
                         </p>
                       </div>
                     </div>
@@ -2174,8 +2215,8 @@ export default function GuardPage() {
                       Guest Biometric Enrollment
                     </h2>
                     <p className="text-surface-500 text-sm sm:text-base font-medium mt-1 leading-relaxed">
-                      Register visitor details, capture 5-angle facial biometrics, and sync with
-                      Gate 01 turnstiles.
+                      Register visitor details, capture 5-angle facial biometrics, and send the
+                      pass to the gate terminal.
                     </p>
                   </div>
 
@@ -2200,7 +2241,7 @@ export default function GuardPage() {
                       title={
                         lockdownOn
                           ? "LOCKDOWN ACTIVE — deny all, override only"
-                          : "Policy mode — face + guest pass."
+                          : "Policy mode — face or school ID, plus guest pass."
                       }
                     >
                       <Shield
@@ -2469,7 +2510,7 @@ export default function GuardPage() {
                             <th className="py-4 px-6">Contact number</th>
                             <th className="py-4 px-6">Photos</th>
                             <th className="py-4 px-6">Registered</th>
-                            <th className="py-4 px-6">Gate status</th>
+                            <th className="py-4 px-6">Pass status</th>
                             <th className="py-4 px-4 text-right">Actions</th>
                           </tr>
                         </thead>
@@ -2721,7 +2762,7 @@ export default function GuardPage() {
                       Biometric Camera Capture Rules
                     </h3>
                     <p className="text-xs text-surface-500 font-medium">
-                      Follow these rules to avoid turnstile match errors
+                      Follow these rules to avoid match errors
                     </p>
                   </div>
                 </div>
@@ -2730,7 +2771,7 @@ export default function GuardPage() {
                   <div className="p-5 bg-emerald-50/80 border-2 border-emerald-200 rounded-3xl space-y-3">
                     <div className="flex items-center gap-2.5 text-emerald-900 font-black text-base">
                       <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                      <span>DO THIS (High Turnstile Recognition)</span>
+                      <span>DO THIS (High Recognition)</span>
                     </div>
                     <ul className="text-sm text-emerald-900 space-y-2.5 pl-8 list-disc font-medium leading-relaxed">
                       <li>Keep the guest's face centered inside the frame guide</li>

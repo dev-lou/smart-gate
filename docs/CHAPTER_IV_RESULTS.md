@@ -8,11 +8,11 @@
 
 Three kinds of evidence support the claims made for this system:
 
-1. **Unit tests** — 146 assertions over the pure logic that decides access:
+1. **Unit tests** — 184 assertions over the pure logic that decides access:
    cosine matching, the confirmation gate, the re-arm state machine, gate
    message parsing, heartbeat row shaping, audio throttling, the uniform
    gate and the school-ID QR fallback. `vitest run` in `services/kiosk`
-   passes 146/146 (the dashboard suite adds 15/15).
+   passes 184/184 (the dashboard suite adds 15/15, 199 total).
 2. **Offline rehearsal** — the tablet was put in airplane mode and driven
    through a full visit: detection, recognition, decision, gate command and
    queued logging all complete with the network down. Only the sync half of the
@@ -31,13 +31,15 @@ may become a decision:
 
 | Condition | Value | Purpose |
 |-----------|-------|---------|
-| Similarity floor | **0.70** | The winning template must clear the floor |
-| Confirmation | **5 consecutive reads** (≈2.5 s) | A single motion-blurred frame can never grant |
-| Margin over runner-up | **0.08** | Two lookalikes (0.71 vs 0.70) stay undecided |
+| Similarity floor | **0.68** (kiosk floor 0.50) | The winning template must clear the floor |
+| Confirmation | **≥2 reads inside 3 s** | A single motion-blurred frame can never grant |
+| Margin over runner-up | **0.08** | Two lookalikes (0.70 vs 0.66) stay undecided |
 
-The floor was raised from 0.65 after field observation showed strangers
-matching enrolled students on isolated blurred frames. Below every condition
-the outcome is an unknown face — never a wrong name.
+The floor moved from 0.60 through 0.65 and 0.70 and settled at 0.68 after gate
+testing: 0.70 sat above the score a genuine student settles at after a walk-up,
+so the right student failed on almost every frame, while blurred frames still
+matched strangers. Falling short of any condition leaves the outcome an
+unknown face — never a wrong name.
 
 **What is not claimed.** The 99.4% figure often quoted for ArcFace is the
 model's published LFW benchmark, not this system's measured false-accept rate.
@@ -66,7 +68,7 @@ recognition kept running after the verdict and re-decided whoever remained in
 frame. The fix is a small, fully unit-tested state machine:
 
 - the scanner re-arms only after the gate area has been **empty for 1.5 s**;
-- a repeat decision inside **60 s** is displayed but writes no second row;
+- a repeat decision inside **8 s** is displayed but writes no second row;
 - a low similarity reading counts as "unrecognised" only after it persists for
   **2.5 s**, because a walking-up frame measurably reads low (≈0.26 before
   settling near 0.63);

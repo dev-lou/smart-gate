@@ -1,0 +1,1327 @@
+/* ── QR terminal (school palette) ──────────────────────────────────────
+   Full-screen camera with one large scan frame. The record rises from the
+   bottom only after a code is read. Colours follow the university seal:
+   deep navy, signal blue, white, and a thin brass rule.
+   Sizes scale with viewport height so a 720p wall panel and a portrait
+   tablet both fit without scrolling. */
+
+/* Every colour comes from @smart-gate/tokens, so the kiosk, the guard station
+   and the admin console cannot drift apart. */
+.qk-root {
+  --navy: var(--sg-navy);
+  --navy-deep: var(--sg-navy-deep);
+  --blue: var(--sg-blue);
+  --blue-soft: var(--sg-blue-soft);
+  --white: var(--sg-white);
+  --ink: var(--sg-ink);
+  --muted: var(--sg-muted);
+  --line: var(--sg-line);
+  --gold: var(--sg-gold);
+  --ok: var(--sg-ok);
+  --no: var(--sg-no);
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--navy-deep);
+  color: var(--ink);
+  font-family: "Inter", system-ui, sans-serif;
+}
+
+.qk-hidden {
+  display: none;
+}
+
+/* ── Stage: the whole screen ───────────────────────────────────────── */
+.qk-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.qk-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The camera keeps the live picture, but the edges carry the same dot field
+   as the start screen, so both screens read as one terminal. */
+.qk-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, rgba(214, 229, 252, 0.16) 1px, transparent 1.1px),
+    linear-gradient(180deg, rgba(6, 20, 44, 0.78) 0%, rgba(6, 20, 44, 0.18) 18%, rgba(6, 20, 44, 0) 45%, rgba(6, 20, 44, 0.5) 88%, rgba(6, 20, 44, 0.78) 100%),
+    radial-gradient(72% 62% at 50% 46%, rgba(6, 20, 44, 0) 38%, rgba(6, 20, 44, 0.6) 100%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+}
+
+/* Top bar */
+.qk-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(12px, 1.8vh, 22px) clamp(14px, 2vw, 34px);
+  background: linear-gradient(180deg, rgba(6, 20, 44, 0.78), rgba(6, 20, 44, 0));
+}
+
+.qk-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.qk-logo {
+  width: clamp(38px, 5.4vh, 56px);
+  height: clamp(38px, 5.4vh, 56px);
+  padding: 3px;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
+  flex: none;
+  box-shadow: 0 6px 16px rgba(3, 12, 30, 0.35);
+}
+
+.qk-school {
+  margin: 0;
+  font-size: clamp(11px, 1.5vh, 14px);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.qk-sub {
+  margin: 3px 0 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.1vh, 11px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(226, 236, 255, 0.78);
+}
+
+.qk-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.qk-clock {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(17px, 2.4vh, 26px);
+  color: #fff;
+  letter-spacing: 0.01em;
+}
+
+/* ── Scan frame: the main object on the screen ─────────────────────── */
+.qk-scan {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 2.6vh, 30px);
+  padding: clamp(76px, 11vh, 112px) clamp(14px, 3vw, 40px) clamp(104px, 14vh, 150px);
+  transition: opacity 0.35s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qk-scan.is-dim {
+  opacity: 0.12;
+  transform: scale(0.98);
+}
+
+/* The instruction must not peek out from behind the record sheet. */
+.qk-scan.is-dim .qk-scan-copy {
+  opacity: 0;
+}
+
+.qk-scan-copy {
+  transition: opacity 0.35s ease;
+}
+
+.qk-frame {
+  position: relative;
+  width: min(80vmin, 660px);
+  aspect-ratio: 1;
+  max-width: 90vw;
+  max-height: 66vh;
+}
+
+.qk-corner {
+  position: absolute;
+  width: clamp(46px, 8.4vmin, 92px);
+  height: clamp(46px, 8.4vmin, 92px);
+  border: 5px solid #fff;
+  filter: drop-shadow(0 2px 12px rgba(3, 12, 30, 0.55));
+}
+
+.qk-tl {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 20px 0 0 0;
+}
+
+.qk-tr {
+  top: 0;
+  right: 0;
+  border-left: 0;
+  border-bottom: 0;
+  border-radius: 0 20px 0 0;
+}
+
+.qk-bl {
+  bottom: 0;
+  left: 0;
+  border-right: 0;
+  border-top: 0;
+  border-radius: 0 0 0 20px;
+}
+
+.qk-br {
+  bottom: 0;
+  right: 0;
+  border-left: 0;
+  border-top: 0;
+  border-radius: 0 0 20px 0;
+}
+
+.qk-sweep {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 6%;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, #7fb0ff, #ffffff, #7fb0ff, transparent);
+  box-shadow: 0 0 24px rgba(127, 176, 255, 0.85);
+  animation: qk-sweep 2.8s ease-in-out infinite;
+}
+
+@keyframes qk-sweep {
+  0%,
+  100% {
+    top: 6%;
+  }
+  50% {
+    top: 92%;
+  }
+}
+
+.qk-scan-copy {
+  text-align: center;
+  max-width: 46ch;
+}
+
+.qk-scan-title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(21px, 3.2vh, 36px);
+  line-height: 1.1;
+  color: #fff;
+  letter-spacing: -0.012em;
+  text-shadow: 0 2px 18px rgba(3, 12, 30, 0.55);
+}
+
+.qk-scan-title em {
+  font-style: italic;
+  color: #e9d3a0;
+}
+
+.qk-scan-kicker {
+  margin: 0 0 10px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.15vh, 11px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(206, 222, 250, 0.8);
+  text-shadow: 0 1px 12px rgba(3, 12, 30, 0.6);
+}
+
+/* The gold hairline and diamond, the same mark the start screen uses. */
+.qk-scan-rule {
+  position: relative;
+  display: block;
+  width: min(46vw, 260px);
+  height: 1px;
+  margin: clamp(8px, 1.2vh, 14px) auto;
+  background: linear-gradient(90deg, transparent, rgba(200, 164, 92, 0.9), transparent);
+}
+
+.qk-scan-rule::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--gold);
+  box-shadow: 0 0 12px rgba(200, 164, 92, 0.7);
+}
+
+.qk-scan-hint {
+  margin: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.2vh, 11.5px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(206, 222, 250, 0.78);
+  text-shadow: 0 1px 12px rgba(3, 12, 30, 0.6);
+}
+
+/* Loading card: the shape of the record sheet while the tablet reads the
+   student table, on the same white dot paper as the real card. */
+.qk-skel {
+  position: absolute;
+  left: clamp(8px, 1.2vw, 18px);
+  right: clamp(8px, 1.2vw, 18px);
+  bottom: clamp(8px, 1.4vh, 16px);
+  z-index: 4;
+  display: flex;
+  gap: clamp(12px, 2vw, 22px);
+  padding: clamp(16px, 2.4vh, 26px);
+  border: 1px solid rgba(11, 42, 91, 0.12);
+  border-radius: clamp(20px, 3vh, 30px);
+  background-color: #fff;
+  background-image:
+    radial-gradient(circle at center, rgba(11, 42, 91, 0.1) 1.1px, transparent 1.2px),
+    linear-gradient(180deg, #ffffff 0%, #eef3fd 100%);
+  background-size: 16px 16px, 100% 100%;
+  pointer-events: none;
+}
+
+.qk-skel-photo {
+  width: clamp(64px, 9vh, 96px);
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  background: #e8eef8;
+}
+
+.qk-skel-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.qk-skel-line {
+  height: 12px;
+  border-radius: 4px;
+  background: #e8eef8;
+}
+
+.qk-skel-line.is-big {
+  height: 22px;
+}
+
+@keyframes qk-shimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.qk-skel-photo,
+.qk-skel-line {
+  animation: qk-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Bottom status strip while scanning */
+.qk-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(16px, 2.6vh, 30px);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.2vh, 11.5px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 14px rgba(3, 12, 30, 0.7);
+  transition: opacity 0.3s ease;
+}
+
+.qk-strip.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.qk-dot-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7fb0ff;
+  animation: qk-blink 1.8s ease-in-out infinite;
+}
+
+@keyframes qk-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* ── Record sheet ─────────────────────────────────────────────────── */
+/* Rounded floating card. The white ground is not flat: a fine halftone
+   dot grid sits on a soft top-to-bottom blue tint. */
+.qk-sheet {
+  position: absolute;
+  left: clamp(8px, 1vw, 16px);
+  right: clamp(8px, 1vw, 16px);
+  bottom: clamp(8px, 1vw, 16px);
+  z-index: 5;
+  max-height: 64%;
+  padding: clamp(18px, 2.6vh, 30px) clamp(18px, 2.8vw, 46px) clamp(18px, 2.6vh, 30px);
+  border: 1px solid rgba(11, 42, 91, 0.08);
+  border-radius: clamp(20px, 3vh, 30px);
+  background-color: #fff;
+  background-image:
+    radial-gradient(circle at center, rgba(11, 42, 91, 0.11) 1.1px, transparent 1.2px),
+    linear-gradient(180deg, #ffffff 0%, #ffffff 46%, #eef3fd 100%);
+  background-size: 16px 16px, 100% 100%;
+  box-shadow:
+    0 -18px 50px rgba(4, 16, 40, 0.42),
+    0 2px 0 rgba(255, 255, 255, 0.7) inset;
+  transform: translateY(115%);
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qk-sheet.is-open {
+  transform: translateY(0);
+}
+
+.qk-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0 22px auto;
+  height: 4px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, var(--navy), var(--blue) 45%, var(--gold));
+}
+
+.qk-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(16px, 2.2vw, 32px);
+  align-items: center;
+}
+
+.qk-portrait {
+  position: relative;
+  width: clamp(96px, 19vh, 176px);
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid rgba(11, 42, 91, 0.12);
+  border-radius: clamp(14px, 2.2vh, 22px);
+  background: var(--blue-soft);
+  box-shadow: 0 12px 28px rgba(11, 42, 91, 0.18);
+}
+
+.qk-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.qk-initials {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(30px, 6vh, 54px);
+  color: var(--navy);
+  opacity: 0.55;
+}
+
+.qk-portrait-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--blue);
+}
+
+.qk-portrait[data-tone="no"] .qk-portrait-rail {
+  background: var(--no);
+}
+
+.qk-body {
+  min-width: 0;
+}
+
+.qk-eyebrow {
+  margin: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10px, 1.25vh, 12.5px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+
+.qk-name {
+  margin: 6px 0 12px;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(27px, 4.9vh, 48px);
+  line-height: 1.04;
+  letter-spacing: -0.012em;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+
+.qk-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(16px, 2.6vw, 40px);
+  margin: 0 0 10px;
+}
+
+.qk-meta dt {
+  margin-bottom: 3px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10px, 1.15vh, 12px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.qk-meta dd {
+  margin: 0;
+  font-size: clamp(14px, 1.95vh, 18px);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.qk-note {
+  margin: 0;
+  font-size: clamp(12.5px, 1.65vh, 15px);
+  color: var(--muted);
+}
+
+.qk-verdict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: clamp(150px, 18vw, 220px);
+}
+
+.qk-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border: 2px solid currentColor;
+  border-radius: clamp(10px, 1.4vh, 14px);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  font-size: clamp(12px, 1.65vh, 15.5px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.qk-stamp.is-ok {
+  color: var(--navy);
+}
+
+.qk-stamp.is-no {
+  color: var(--no);
+}
+
+.qk-next {
+  padding: clamp(10px, 1.5vh, 14px) clamp(16px, 1.6vw, 22px);
+  border: 1px solid rgba(11, 42, 91, 0.18);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-family: "Inter", sans-serif;
+  font-size: clamp(12.5px, 1.6vh, 15px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.qk-next:hover {
+  background: var(--blue-soft);
+}
+
+/* ── Start screen ──────────────────────────────────────────────────── */
+.qk-start {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: clamp(10px, 2vh, 24px);
+  padding: clamp(16px, 2.6vh, 32px) clamp(16px, 3vw, 44px);
+  border: 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-align: left;
+  color: #fff;
+  background:
+    radial-gradient(120% 78% at 50% 0%, #17458a 0%, #0b2a5b 40%, #061631 100%);
+}
+
+/* Security-print texture: two fine line sets, faded out from the centre.
+   It reads as a printed certificate rather than a flat gradient. */
+.qk-guilloche {
+  position: absolute;
+  inset: -25%;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(112deg, rgba(255, 255, 255, 0.055) 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(68deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 23px);
+  -webkit-mask-image: radial-gradient(68% 58% at 50% 44%, #000 8%, transparent 74%);
+  mask-image: radial-gradient(68% 58% at 50% 44%, #000 8%, transparent 74%);
+  animation: qk-drift 30s ease-in-out infinite alternate;
+}
+
+@keyframes qk-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(18px, -14px, 0);
+  }
+}
+
+.qk-watermark {
+  position: absolute;
+  right: -6%;
+  bottom: -16%;
+  margin: 0;
+  pointer-events: none;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(120px, 34vh, 300px);
+  line-height: 0.78;
+  letter-spacing: -0.05em;
+  color: rgba(255, 255, 255, 0.025);
+}
+
+.qk-start-top,
+.qk-start-core,
+.qk-start-foot {
+  position: relative;
+  z-index: 2;
+}
+
+.qk-start-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-bottom: clamp(8px, 1.4vh, 14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.qk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.1vh, 10.5px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.qk-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #7fb0ff;
+  animation: qk-blink 2s ease-in-out infinite;
+}
+
+.qk-chip.is-off i {
+  background: #ff8a7a;
+}
+
+.qk-chip.is-ghost {
+  font-size: clamp(10px, 1.3vh, 12px);
+  letter-spacing: 0.14em;
+  color: rgba(226, 236, 255, 0.8);
+}
+
+.qk-start-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.4vh, 16px);
+  text-align: center;
+}
+
+/* Crest: the seal on a white plate, inside slow turning rings. */
+.qk-crest {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(140px, 26vh, 232px);
+  aspect-ratio: 1;
+  margin-bottom: clamp(4px, 1vh, 12px);
+}
+
+.qk-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.qk-ring.is-dashed {
+  inset: 7%;
+  border-style: dashed;
+  border-color: rgba(200, 164, 92, 0.5);
+  animation: qk-spin 36s linear infinite;
+}
+
+.qk-ring.is-outer {
+  inset: -9%;
+  border-color: rgba(127, 176, 255, 0.22);
+  animation: qk-spin 54s linear infinite reverse;
+}
+
+@keyframes qk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.qk-crest-plate {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 58%;
+  aspect-ratio: 1;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow:
+    0 24px 60px rgba(2, 10, 26, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 0 0 8px rgba(255, 255, 255, 0.05);
+  animation: qk-lift 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-crest-plate img {
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+}
+
+@keyframes qk-lift {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.qk-start-overline {
+  margin: 0;
+  max-width: 46ch;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.15vh, 11px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(206, 222, 250, 0.82);
+  animation: qk-rise-in 0.7s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-start-title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(42px, 9.4vh, 100px);
+  line-height: 0.95;
+  letter-spacing: -0.032em;
+  color: #fff;
+  text-shadow: 0 14px 44px rgba(2, 10, 26, 0.55);
+  animation: qk-rise-in 0.85s 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-start-title em {
+  font-style: italic;
+  color: #e9d3a0;
+}
+
+@keyframes qk-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.qk-start-rule {
+  position: relative;
+  width: min(52vw, 300px);
+  height: 1px;
+  margin: clamp(2px, 0.6vh, 6px) 0;
+  background: linear-gradient(90deg, transparent, rgba(200, 164, 92, 0.9), transparent);
+  animation: qk-rise-in 0.7s 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-start-rule::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--gold);
+  box-shadow: 0 0 14px rgba(200, 164, 92, 0.7);
+}
+
+.qk-start-sub {
+  margin: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.15vh, 11.5px);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+  animation: qk-rise-in 0.7s 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: clamp(4px, 1vh, 12px);
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.2vh, 11.5px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+  animation: qk-rise-in 0.7s 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-cta::before,
+.qk-cta::after {
+  content: "";
+  width: clamp(18px, 4vw, 44px);
+  height: 1px;
+  background: rgba(233, 211, 160, 0.55);
+}
+
+.qk-cta-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e9d3a0;
+  animation: qk-blink 2.4s ease-in-out infinite;
+}
+
+.qk-start-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.5vw, 20px);
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(8.5px, 1.05vh, 10.5px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(214, 228, 252, 0.62);
+}
+
+.qk-start-foot .qk-sep {
+  width: 1px;
+  height: 11px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* ── Small screens ────────────────────────────────────────────────── */
+/* ── Settings / health drawer ─────────────────────────────────────── */
+.qk-gear {
+  position: absolute;
+  right: clamp(14px, 2vw, 28px);
+  bottom: clamp(14px, 2.4vh, 28px);
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: clamp(44px, 5.8vh, 54px);
+  height: clamp(44px, 5.8vh, 54px);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: clamp(14px, 2vh, 18px);
+  background: rgba(8, 24, 52, 0.55);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, border-radius 0.2s ease;
+}
+
+.qk-gear:hover {
+  background: rgba(26, 86, 196, 0.62);
+  border-color: rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+}
+
+.qk-gear svg {
+  width: 58%;
+  height: 58%;
+}
+
+.qk-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: rgba(4, 12, 26, 0.55);
+  animation: qk-fade 0.2s ease both;
+}
+
+@keyframes qk-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.qk-drawer {
+  position: absolute;
+  top: clamp(8px, 1.2vh, 14px);
+  right: clamp(8px, 1.2vh, 14px);
+  bottom: clamp(8px, 1.2vh, 14px);
+  width: min(470px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2vh, 20px);
+  padding: clamp(18px, 2.6vh, 28px) clamp(18px, 2.2vw, 28px);
+  overflow-y: auto;
+  border: 1px solid rgba(11, 42, 91, 0.1);
+  border-radius: clamp(20px, 3vh, 28px);
+  background-color: #fff;
+  background-image:
+    radial-gradient(circle at center, rgba(11, 42, 91, 0.1) 1.1px, transparent 1.2px),
+    linear-gradient(180deg, #ffffff 0%, #ffffff 58%, #eef3fd 100%);
+  background-size: 16px 16px, 100% 100%;
+  color: var(--ink);
+  box-shadow: -24px 0 60px rgba(4, 16, 40, 0.35), 0 2px 0 rgba(255, 255, 255, 0.7) inset;
+  animation: qk-slide-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes qk-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.qk-drawer-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding-bottom: clamp(10px, 1.6vh, 16px);
+  border-bottom: 1px solid var(--line);
+}
+
+.qk-drawer-head .qk-eyebrow {
+  grid-column: 1 / -1;
+}
+
+.qk-drawer-title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(26px, 3.9vh, 36px);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.05;
+  color: var(--navy);
+}
+
+.qk-drawer-close {
+  align-self: start;
+  padding: clamp(8px, 1.2vh, 11px) clamp(14px, 1.4vw, 18px);
+  border: 1px solid rgba(11, 42, 91, 0.2);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10.5px, 1.25vh, 12px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.qk-drawer-close:hover {
+  background: var(--blue-soft);
+  color: var(--navy);
+}
+
+.qk-rows {
+  margin: 0;
+}
+
+.qk-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(8px, 1.2vh, 12px) 0;
+  border-bottom: 1px solid rgba(11, 42, 91, 0.09);
+}
+
+.qk-rows dt {
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10.5px, 1.25vh, 12px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.qk-rows dd {
+  margin: 0;
+  text-align: right;
+  font-size: clamp(14px, 1.9vh, 17px);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.qk-rows dd[data-ok="true"] {
+  color: var(--ok);
+}
+
+.qk-rows dd[data-ok="false"] {
+  color: var(--no);
+}
+
+.qk-rows dd[data-warn="true"] {
+  color: #a35d00;
+}
+
+/* Offline queue: the first thing an operator looks for in this panel.
+   It is a button now — a press opens the list of logs that wait here. */
+.qk-queue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(14px, 2vw, 20px);
+  width: 100%;
+  padding: clamp(14px, 2vh, 20px);
+  border: 1px solid rgba(11, 42, 91, 0.14);
+  border-radius: clamp(16px, 2.2vh, 22px);
+  background-color: #f2f7ff;
+  background-image: radial-gradient(circle at center, rgba(26, 86, 196, 0.18) 1.1px, transparent 1.2px);
+  background-size: 14px 14px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.qk-queue:hover {
+  border-color: rgba(11, 42, 91, 0.34);
+}
+
+.qk-queue:active {
+  transform: scale(0.995);
+}
+
+.qk-queue:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 3px;
+}
+
+.qk-queue-copy {
+  display: block;
+  min-width: 0;
+}
+
+.qk-queue-arrow {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(22px, 2.9vh, 28px);
+  line-height: 1;
+  color: var(--muted);
+}
+
+.qk-queue.has-waiting .qk-queue-arrow {
+  color: #a35d00;
+}
+
+.qk-queue.has-waiting {
+  border-color: rgba(163, 93, 0, 0.35);
+  background-color: #fdf6e7;
+  background-image: radial-gradient(circle at center, rgba(163, 93, 0, 0.2) 1.1px, transparent 1.2px);
+}
+
+.qk-queue-count {
+  display: grid;
+  place-items: center;
+  min-width: clamp(52px, 7vh, 66px);
+  padding: clamp(6px, 1vh, 10px) 8px;
+  border-radius: clamp(12px, 1.8vh, 16px);
+  background: var(--navy);
+  color: #fff;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(24px, 3.2vh, 32px);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.qk-queue.has-waiting .qk-queue-count {
+  background: #a35d00;
+}
+
+.qk-queue-title {
+  display: block;
+  margin: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10.5px, 1.25vh, 12px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.qk-queue-note {
+  display: block;
+  margin: 4px 0 0;
+  font-size: clamp(12.5px, 1.6vh, 14.5px);
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* Queue list: one rounded card per log that waits on the tablet. */
+.qk-modal-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 2.4vh, 28px);
+  background: rgba(4, 12, 26, 0.55);
+  animation: qk-fade 0.2s ease both;
+}
+
+.qk-modal {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 1.8vh, 18px);
+  width: min(680px, 100%);
+  max-height: 100%;
+  padding: clamp(18px, 2.6vh, 30px);
+  border: 1px solid rgba(11, 42, 91, 0.14);
+  border-radius: clamp(20px, 3vh, 30px);
+  background-color: #fff;
+  background-image:
+    radial-gradient(circle at center, rgba(11, 42, 91, 0.1) 1.1px, transparent 1.2px),
+    linear-gradient(180deg, #ffffff 0%, #eef3fd 100%);
+  background-size: 16px 16px, 100% 100%;
+  box-shadow: 0 24px 60px rgba(4, 12, 26, 0.32);
+  overflow: hidden;
+}
+
+.qk-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: clamp(10px, 1.6vh, 14px);
+  border-bottom: 1px solid rgba(11, 42, 91, 0.12);
+}
+
+.qk-modal-title {
+  margin: 2px 0 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(24px, 3.4vh, 32px);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--navy);
+}
+
+.qk-modal-note,
+.qk-modal-empty {
+  margin: 0;
+  font-size: clamp(13px, 1.7vh, 15px);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.qk-loglist {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.qk-logitem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "who verdict"
+    "meta verdict";
+  align-items: center;
+  gap: 2px 14px;
+  padding: clamp(11px, 1.6vh, 15px) 2px;
+  border-bottom: 1px solid rgba(11, 42, 91, 0.12);
+}
+
+.qk-logitem:last-child {
+  border-bottom: none;
+}
+
+.qk-log-who {
+  grid-area: who;
+  overflow: hidden;
+  font-size: clamp(15px, 2vh, 18px);
+  font-weight: 700;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qk-log-meta {
+  grid-area: meta;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10.5px, 1.25vh, 12px);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.qk-log-verdict {
+  grid-area: verdict;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(11px, 1.3vh, 12.5px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ok);
+}
+
+.qk-logitem[data-ok="false"] .qk-log-verdict {
+  color: var(--no);
+}
+
+.qk-alert {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--gold);
+  border-radius: 0 14px 14px 0;
+  background: #fdf8ec;
+  font-size: clamp(12.5px, 1.55vh, 14px);
+  line-height: 1.4;
+  color: #6b5220;
+}
+
+.qk-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.qk-btn {
+  padding: clamp(12px, 1.8vh, 16px) 18px;
+  border: 1px solid rgba(11, 42, 91, 0.32);
+  border-radius: clamp(12px, 1.6vh, 16px);
+  background: #fff;
+  color: var(--navy);
+  font-family: "Inter", sans-serif;
+  font-size: clamp(13px, 1.7vh, 15px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.qk-btn:hover {
+  background: var(--blue-soft);
+}
+
+.qk-btn.is-primary {
+  background: var(--navy);
+  color: #fff;
+}
+
+.qk-btn.is-primary:hover {
+  background: var(--blue);
+}
+
+.qk-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.qk-drawer-foot {
+  margin: auto 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(11, 42, 91, 0.12);
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.15vh, 11px);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-aspect-ratio: 1/1), (max-width: 780px) {
+  .qk-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .qk-verdict {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .qk-frame {
+    width: min(88vw, 460px);
+    max-height: 62vh;
+  }
+  .qk-scan {
+    padding: 76px 14px 116px;
+  }
+}

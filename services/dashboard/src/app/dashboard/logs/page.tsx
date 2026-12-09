@@ -261,7 +261,6 @@ export default function LogsPage() {
       "Confidence %",
       "Reason Code",
       "Decision",
-      "Gate",
     ];
     const esc = (v: string | number | null | undefined) => {
       const s = v === null || v === undefined ? "" : String(v);
@@ -278,7 +277,6 @@ export default function LogsPage() {
         l.confidence !== null ? Math.round(l.confidence * 100) : "",
         (l as AccessLog).reason_code || "",
         displayDecision(l as AccessLog),
-        l.gate_state || "",
       ]
         .map(esc)
         .join(","),
@@ -333,12 +331,11 @@ export default function LogsPage() {
 
   return (
     <div>
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+      <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-black text-surface-900 tracking-tight">
-            Access Logs
-          </h1>
-          <p className="text-surface-500 font-medium text-sm mt-1">
+          <p className="page-kicker">Audit trail</p>
+          <h1 className="page-title">Access logs</h1>
+          <p className="page-sub">
             {loading
               ? "Loading events…"
               : `${logs.length} events in selected period · ${entriesToday.total} entered today (${entriesToday.students} students, ${entriesToday.guests} guests)`}
@@ -442,7 +439,7 @@ export default function LogsPage() {
           crossing twice a day is normal, so this is the reading that matters;
           the table below stays the raw audit trail. */}
       {attendance.length > 0 && (
-        <div className="mb-6 bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
+        <div className="panel mb-6">
           <div className="px-5 py-4 border-b border-surface-100 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-black text-surface-900 tracking-tight uppercase">
@@ -490,7 +487,7 @@ export default function LogsPage() {
       )}
 
       {/* Logs */}
-      <div className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
+      <div className="panel">
         {loading ? (
           <TableSkeleton rows={8} cols={7} />
         ) : visibleLogs.length === 0 ? (
@@ -498,10 +495,28 @@ export default function LogsPage() {
             <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">
               <SearchX className="w-10 h-10 text-surface-300" />
             </div>
-            <h3 className="text-lg font-bold text-surface-900 mb-1">No Access Logs Found</h3>
+            <h3 className="text-lg font-bold text-surface-900 mb-1">No access logs found</h3>
             <p className="text-surface-500 font-medium text-sm max-w-sm">
               There are no access attempts matching your current filters or date range.
             </p>
+            {search || filter !== "all" || dateRange !== "24h" ? (
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setFilter("all");
+                  setDateRange("24h");
+                }}
+                className="btn-secondary mt-5 flex items-center gap-2 text-sm"
+              >
+                <X className="h-4 w-4" />
+                Clear filters
+              </button>
+            ) : (
+              <button onClick={loadLogs} className="btn-primary mt-5 flex items-center gap-2 text-sm">
+                <RefreshCw className="h-4 w-4" />
+                Check again
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -516,7 +531,6 @@ export default function LogsPage() {
                   <th className="table-header">Status</th>
                   <th className="table-header">Confidence</th>
                   <th className="table-header">Reason</th>
-                  <th className="table-header">Gate</th>
                   <th className="table-header">Decision</th>
                 </tr>
               </thead>
@@ -572,21 +586,6 @@ export default function LogsPage() {
                       {log.reason_code || log.failure_reason ? (
                         <span className="px-2 py-1 rounded-md text-[11px] font-black bg-surface-100 text-surface-700 font-mono whitespace-nowrap">
                           {log.reason_code || "—"}
-                        </span>
-                      ) : (
-                        <span className="text-surface-400 font-medium">—</span>
-                      )}
-                    </td>
-                    <td className="table-cell">
-                      {log.gate_state ? (
-                        <span
-                          className={`px-2 py-1 rounded-md text-xs font-bold uppercase ${
-                            log.gate_state === "open"
-                              ? "bg-green-50 text-green-700"
-                              : "bg-amber-50 text-amber-700"
-                          }`}
-                        >
-                          {log.gate_state}
                         </span>
                       ) : (
                         <span className="text-surface-400 font-medium">—</span>

@@ -43,41 +43,10 @@ const SETTING_META: Record<
     label: "Face Match Threshold",
     type: "number",
     description:
-      "Minimum cosine similarity (0-1) the kiosk needs before it accepts a face. Higher = stricter (fewer false accepts, more false rejects); lower = more permissive. The kiosk enforces a 0.50 floor and cannot go below it; the deployed gate value is 0.68. A 3-second averaged read window plus a clear margin over the next-closest profile also have to agree, so a stranger is shown as Unknown instead of a wrong name.",
+      "Minimum cosine similarity (0-1) the kiosk needs before it accepts a face. Higher = stricter (fewer false accepts, more false rejects); lower = more permissive. The kiosk enforces a 0.50 floor and cannot go below it; the current value is 0.68. A 3-second averaged read window plus a clear margin over the next-closest profile also have to agree, so a stranger is shown as Unknown instead of a wrong name.",
     min: 0.5,
     max: 0.9,
     step: 0.01,
-  },
-  allow_qr_entry: {
-    label: "Accept School-ID QR",
-    type: "boolean",
-    description:
-      "Fallback entry: when a student's face cannot be recognised, the kiosk opens for the school-ID QR that belongs to them. A recognised face still opens on its own. Turn OFF to require the face alone.",
-  },
-  uniform_detection_enabled: {
-    label: "Require Uniform",
-    type: "boolean",
-    description:
-      "Enforce the dress check at the gate before granting access. When ON the kiosk reads the student's torso and denies entry unless it is the prescribed grey CICT polo — a collared shirt in another colour (yellow, white, navy…) is refused as well. Guests always skip this check. Turn OFF to grant on face match alone.",
-  },
-  lockdown_mode: {
-    label: "Campus Lockdown",
-    type: "boolean",
-    description:
-      "When ON the kiosk denies everyone with LOCKDOWN_ACTIVE. Guard override with reason still logs.",
-  },
-  lockdown_reason: {
-    label: "Lockdown Reason",
-    type: "text",
-    description: "Shown on kiosk + logs while lockdown is ON (e.g. Emergency drill 2PM).",
-  },
-  gate_open_duration: {
-    label: "Gate Open Duration (seconds)",
-    type: "number",
-    description: "How long the gate stays open after access is granted.",
-    min: 1,
-    max: 30,
-    step: 1,
   },
   sync_interval_minutes: {
     label: "Kiosk Sync Interval (minutes)",
@@ -98,15 +67,27 @@ const SETTING_META: Record<
 const KNOWN_KEYS = Object.keys(SETTING_META);
 
 /**
+ * Keys the tablet no longer reads. The rows can still sit in the table from an
+ * older version, so they are hidden instead of shown as managed settings.
+ */
+const RETIRED_KEYS = new Set([
+  "uniform_detection_enabled",
+  "gate_open_duration",
+  "allow_qr_entry",
+  "lockdown_mode",
+  "lockdown_reason",
+]);
+
+/** Keys from the retired uniform, YOLO and fingerprint models. */
+const RETIRED_KEY_RE = /^(uniform_|yolo_|fingerprint_)|_uniform|^gate_open_duration$/;
+
+/**
  * Values used when a known key has no row yet. Without this the page only
  * renders rows that already exist, so a setting the operator has never saved
  * (and which RLS stops a script from seeding) is invisible and cannot be
  * turned on at all.
  */
-const SETTING_DEFAULTS: Record<string, string> = {
-  allow_qr_entry: "true",
-  uniform_detection_enabled: "true",
-};
+const SETTING_DEFAULTS: Record<string, string> = {};
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -135,7 +116,12 @@ export default function SettingsPage() {
             description: null,
           },
       );
-      const extras = rows.filter((r) => !KNOWN_KEYS.includes(r.key));
+      const extras = rows.filter(
+        (r) =>
+          !KNOWN_KEYS.includes(r.key) &&
+          !RETIRED_KEYS.has(r.key) &&
+          !RETIRED_KEY_RE.test(r.key),
+      );
       setSettings([...known, ...extras]);
     }
     setLoading(false);
@@ -191,13 +177,12 @@ export default function SettingsPage() {
   return (
     <div>
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+      <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <h1 className="text-2xl lg:text-3xl font-black text-surface-900 tracking-tight">
-            Settings
-          </h1>
-          <p className="text-surface-500 font-medium text-sm mt-1">
-            Gate behavior, recognition tuning, lockdown, and guest-pass policy
+          <p className="page-kicker">System</p>
+          <h1 className="page-title">Settings</h1>
+          <p className="page-sub">
+            Recognition tuning, entry policy and sync
           </p>
         </div>
         <button
@@ -214,14 +199,12 @@ export default function SettingsPage() {
         <FormSkeleton sections={3} />
       ) : (
         <div className="space-y-8">
-          {/* ─── 1. Gate & Recognition ─── */}
-          <section className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-surface-100 bg-surface-50/50 flex items-center gap-2.5">
-              <SlidersHorizontal className="w-4 h-4 text-primary-600" />
-              <h2 className="font-bold text-surface-900 text-sm">System & Gate</h2>
-              <p className="text-xs text-surface-400 font-medium ml-auto hidden sm:block">
-                Read by every kiosk on sync
-              </p>
+          {/* ─── 1. Recognition & entry ─── */}
+          <section className="panel">
+            <div className="panel-head">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-primary-600" />
+              <h2 className="panel-title">Recognition &amp; entry</h2>
+              <p className="panel-note">Read by every kiosk on sync</p>
             </div>
             <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
               {knownSettings.map((setting) => {
@@ -275,10 +258,10 @@ export default function SettingsPage() {
 
           {/* ─── 4. Advanced (non-editable) ─── */}
           {orphanKeys.length > 0 && (
-            <section className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
-              <div className="px-6 py-4 border-b border-surface-100 bg-surface-50/50 flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-surface-500" />
-                <h2 className="font-bold text-surface-900 text-sm">Managed Internally</h2>
+            <section className="panel">
+              <div className="panel-head">
+                <ShieldCheck className="h-3.5 w-3.5 text-surface-500" />
+                <h2 className="panel-title">Managed internally</h2>
               </div>
               <div className="p-6">
                 <p className="text-sm text-surface-500 font-medium mb-4">
@@ -300,15 +283,15 @@ export default function SettingsPage() {
           )}
 
           {/* ─── System info ─── */}
-          <section className="bg-white rounded-2xl shadow-sm border border-surface-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-surface-100 bg-surface-50/50 flex items-center gap-2.5">
-              <Settings className="w-4 h-4 text-surface-500" />
-              <h2 className="font-bold text-surface-900 text-sm">Deployment Info</h2>
+          <section className="panel">
+            <div className="panel-head">
+              <Settings className="h-3.5 w-3.5 text-surface-500" />
+              <h2 className="panel-title">Deployment info</h2>
             </div>
             <div className="p-6 flex flex-wrap gap-3">
               <div className="px-4 py-3 rounded-xl bg-surface-50 border border-surface-200 text-xs font-semibold text-surface-600 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-green-600" />
-                AI Models: face bundled on kiosk (offline)
+                AI Models: face and QR on the kiosk
               </div>
               <div className="px-4 py-3 rounded-xl bg-surface-50 border border-surface-200 text-xs font-semibold text-surface-600 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-green-600" />
