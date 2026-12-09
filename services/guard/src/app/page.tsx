@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import type { User } from "@supabase/supabase-js";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import { GuardLoginView } from "./guard-login";
+import Select from "@/components/Select";
 import {
   ensureFaceBoxDetector,
   detectFaceBoxes,
@@ -122,6 +123,8 @@ interface PhotoSlot {
 interface EnrollmentForm {
   name: string;
   purpose: string;
+  /** True when the guard picked "Other…" and types the reason by hand. */
+  purposeOther: boolean;
   contact: string;
   host_name: string;
   /** Preset pass length, or "custom" to use `valid_until`. */
@@ -166,6 +169,16 @@ function guestState(guest: GuestRow): GuestState {
  * date and time on a tablet keyboard, and `custom` is still there for the odd
  * case that needs an exact moment.
  */
+/** Common reasons for a visit. The admin console offers the same list. */
+const GUEST_PURPOSES = [
+  "Parent-teacher meeting",
+  "Official business",
+  "Delivery",
+  "Contractor work",
+  "Job applicant",
+  "Alumni visit",
+];
+
 const GUEST_DURATIONS = [
   { id: "1h", label: "1 hour" },
   { id: "4h", label: "4 hours" },
@@ -211,23 +224,15 @@ function durationToIso(duration: string, customLocal: string): string | null {
   return end.toISOString();
 }
 
-/** Big, colour-coded status the guard can read without knowing the jargon. */
+/** Status word on a white chip with a square dot. No yellow: green means the
+ *  pass works, brick red means it expired, grey means it is switched off. */
 function GuestStatusPill({ state }: { state: GuestState }) {
-  const look =
-    state === "active"
-      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-      : state === "expired"
-        ? "bg-amber-50 text-amber-800 border-amber-200"
-        : "bg-surface-100 text-surface-600 border-surface-200";
-  const dot =
-    state === "active" ? "bg-emerald-500" : state === "expired" ? "bg-amber-500" : "bg-surface-400";
+  const tone = state === "active" ? "ok" : state === "expired" ? "warn" : "off";
   const label =
     state === "active" ? "Can enter" : state === "expired" ? "Pass expired" : "Deactivated";
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${look}`}
-    >
-      <span className={`w-2 h-2 rounded-full ${dot}`} />
+    <span className="state-badge" data-tone={tone}>
+      <i />
       {label}
     </span>
   );
@@ -294,6 +299,7 @@ export default function GuardPage() {
   const [form, setForm] = useState<EnrollmentForm>({
     name: "",
     purpose: "",
+    purposeOther: false,
     contact: "",
     host_name: "",
     duration: "eod",
@@ -604,6 +610,7 @@ export default function GuardPage() {
     setForm({
       name: "",
       purpose: "",
+      purposeOther: false,
       contact: "",
       host_name: "",
       duration: "eod",
@@ -1062,8 +1069,8 @@ export default function GuardPage() {
     return (
       <div className="min-h-screen bg-surface-50 flex items-center justify-center p-4">
         <div className="text-center max-w-sm">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-yellow-100 flex items-center justify-center shadow-sm border border-yellow-200">
-            <AlertTriangle className="w-8 h-8 text-yellow-600" />
+          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#fdf3f1] flex items-center justify-center shadow-sm border border-[#f0d7d2]">
+            <AlertTriangle className="w-8 h-8 text-[#b04a3c]" />
           </div>
           <h1 className="text-2xl font-bold text-surface-900 flex items-center justify-center gap-2">
             <Shield className="w-6 h-6 text-primary-600" />
@@ -1071,7 +1078,7 @@ export default function GuardPage() {
           </h1>{" "}
           <p className="text-surface-500 text-sm mt-1 mb-6">Guest enrollment & registration</p>
           <div className="glass-card p-6">
-            <p className="text-yellow-600 font-bold mb-2 flex items-center justify-center gap-2">
+            <p className="text-[#b04a3c] font-bold mb-2 flex items-center justify-center gap-2">
               <AlertTriangle className="w-4 h-4" />
               Supabase Not Configured
             </p>
@@ -1562,16 +1569,18 @@ export default function GuardPage() {
                   setIsEnrollModalOpen(false);
                 }}
               />
-              <div className="relative w-full max-w-4xl max-h-[90vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+              <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-[#dbe6f7] bg-white shadow-[0_40px_90px_-40px_rgba(11,42,91,0.55)] animate-in fade-in zoom-in-95 duration-200">
                 {/* Modal Header & Step Indicator */}
-                <div className="p-6 border-b border-surface-100 bg-white z-10">
-                  <div className="flex items-center justify-between mb-4">
+                <div className="z-10 border-b border-[#eef3fa] bg-white px-6 py-5 sm:px-8">
+                  <div className="mb-4 flex items-center justify-between gap-4">
                     <div>
-                      <h2 className="text-xl font-bold text-surface-900 flex items-center gap-2">
-                        <UserPlus className="w-6 h-6 text-primary-500" />
+                      <h2 className="display-serif flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.01em] text-surface-900">
+                        <span className="grid h-9 w-9 place-items-center rounded-lg border border-[#dbe6f7] bg-[#f4f8ff] text-primary-600">
+                          <UserPlus className="h-[18px] w-[18px]" />
+                        </span>
                         Enroll New Guest
                       </h2>
-                      <p className="text-xs font-medium text-surface-500 mt-0.5">
+                      <p className="mt-1 text-[13px] font-medium text-surface-500">
                         {enrollStep === 1 && "Step 1 of 3: Capture Biometric Photos"}
                         {enrollStep === 2 && "Step 2 of 3: Guest Information"}
                         {enrollStep === 3 && "Step 3 of 3: Review & Finalize Registration"}
@@ -1671,10 +1680,10 @@ export default function GuardPage() {
                 </div>
 
                 {/* Modal Body - Scrollable */}
-                <div className="p-6 overflow-y-auto space-y-6 bg-surface-50/50 flex-1">
+                <div className="flex-1 space-y-6 overflow-y-auto bg-[#f7fafe] px-6 py-6 sm:px-8">
                   {/* STEP 1: PHOTOS ONLY */}
                   {enrollStep === 1 && (
-                    <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm animate-in fade-in duration-200">
+                    <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7 animate-in fade-in duration-200">
                       <div className="flex items-center justify-between mb-5">
                         <div>
                           <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
@@ -1743,8 +1752,8 @@ export default function GuardPage() {
                                   </>
                                 ) : isTaken && slot.faceOk === false ? (
                                   <>
-                                    <AlertTriangle className="w-4 h-4 text-amber-500" />
-                                    <span className="text-xs font-bold text-amber-600">
+                                    <AlertTriangle className="w-4 h-4 text-[#c0533f]" />
+                                    <span className="text-xs font-bold text-[#b04a3c]">
                                       No clear face
                                     </span>
                                   </>
@@ -1831,32 +1840,16 @@ export default function GuardPage() {
                       </div>
 
                       {/* Angle instructions */}
-                      <div className="mt-6 p-4 bg-primary-50 border border-primary-100 rounded-xl">
-                        <p className="text-sm text-primary-800 font-bold mb-3 flex items-center gap-2">
-                          <Lightbulb className="w-4 h-4 text-primary-600" />
+                      <div className="mt-6 rounded-xl border border-[#d8e6fb] bg-[#f4f8ff] p-4">
+                        <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-primary-800">
+                          <Lightbulb className="h-4 w-4 text-primary-600" />
                           For best face recognition accuracy:
                         </p>
-                        <ul className="space-y-2">
-                          <li className="flex items-center gap-2 text-sm text-primary-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                            Take <strong className="text-primary-900">5 photos</strong> from
-                            different angles
-                          </li>
-                          <li className="flex items-center gap-2 text-sm text-primary-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                            Ensure <strong className="text-primary-900">good lighting</strong> —
-                            avoid shadows on face
-                          </li>
-                          <li className="flex items-center gap-2 text-sm text-primary-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                            Guest should have a{" "}
-                            <strong className="text-primary-900">neutral expression</strong>
-                          </li>
-                          <li className="flex items-center gap-2 text-sm text-primary-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary-500" />
-                            <strong className="text-primary-900">Minimum 1 photo</strong> required
-                            to proceed
-                          </li>
+                        <ul className="space-y-2 text-[12.5px] font-medium text-primary-700">
+                          <li>Take 5 photos from different angles.</li>
+                          <li>Use good light and keep shadows off the face.</li>
+                          <li>The guest looks at the camera with a neutral face.</li>
+                          <li>At least 1 photo is needed to go on.</li>
                         </ul>
                       </div>
                     </div>
@@ -1864,22 +1857,22 @@ export default function GuardPage() {
 
                   {/* STEP 2: GUEST INFORMATION (personal details only) */}
                   {enrollStep === 2 && (
-                    <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm animate-in fade-in duration-200">
-                      <div className="mb-5">
-                        <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
-                          <ClipboardList className="w-5 h-5 text-primary-500" />
+                    <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7 animate-in fade-in duration-200">
+                      <div className="mb-6 border-b border-[#eef3fa] pb-5">
+                        <h3 className="flex items-center gap-2 text-[17px] font-semibold text-surface-900">
+                          <ClipboardList className="h-[18px] w-[18px] text-primary-600" />
                           Guest Information
                         </h3>
-                        <p className="text-xs text-surface-500 mt-0.5">
-                          Personal details only — student enrollment is handled by the admin
-                          dashboard.
+                        <p className="mt-1 text-[13px] font-medium text-surface-500">
+                          One guest record, one form: the gate and this console ask for the same
+                          fields.
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                         <div className="md:col-span-2">
-                          <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                            Full Name *
+                          <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                            Full name <span className="text-red-500">*</span>
                           </label>
                           <input
                             type="text"
@@ -1888,24 +1881,48 @@ export default function GuardPage() {
                             placeholder="e.g., Juan Dela Cruz"
                             className="input-field"
                           />
+                          <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">
+                            Write the name as it appears on the visitor&apos;s ID.
+                          </p>
                         </div>
 
                         <div className="md:col-span-2">
-                          <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                            Purpose of Visit *
+                          <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                            Purpose of visit <span className="text-red-500">*</span>
                           </label>
-                          <input
-                            type="text"
-                            value={form.purpose}
-                            onChange={(e) => handleInputChange("purpose", e.target.value)}
-                            placeholder="e.g., Parent-teacher meeting, Delivery, Contractor work"
-                            className="input-field"
+                          <Select
+                            value={form.purposeOther ? "Other" : form.purpose}
+                            onChange={(value) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                purpose: value === "Other" ? "" : value,
+                                purposeOther: value === "Other",
+                              }))
+                            }
+                            options={[
+                              ...GUEST_PURPOSES.map((purpose) => ({
+                                value: purpose,
+                                label: purpose,
+                              })),
+                              { value: "Other", label: "Other…" },
+                            ]}
+                            placeholder="Select a reason…"
+                            ariaLabel="Purpose of visit"
                           />
+                          {form.purposeOther && (
+                            <input
+                              type="text"
+                              value={form.purpose}
+                              onChange={(e) => handleInputChange("purpose", e.target.value)}
+                              placeholder="Write the reason for the visit"
+                              className="input-field mt-2"
+                            />
+                          )}
                         </div>
 
-                        <div className="md:col-span-2">
-                          <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                            Contact Number{" "}
+                        <div>
+                          <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                            Contact number{" "}
                             <span className="font-medium text-surface-400">(optional)</span>
                           </label>
                           <input
@@ -1918,7 +1935,7 @@ export default function GuardPage() {
                         </div>
 
                         <div>
-                          <label className="block text-sm text-surface-700 mb-1.5 font-bold">
+                          <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
                             Host / Person to visit{" "}
                             <span className="font-medium text-surface-400">(optional)</span>
                           </label>
@@ -1931,16 +1948,31 @@ export default function GuardPage() {
                           />
                         </div>
 
-                        <div>
-                          <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                            How long is the pass good for?
+                        <div className="md:col-span-2">
+                          <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                            Pass is good for
                           </label>
-                          <DurationPicker
+                          <Select
                             value={form.duration}
-                            custom={form.valid_until}
-                            onChange={(v) => handleInputChange("duration", v)}
-                            onCustom={(v) => handleInputChange("valid_until", v)}
+                            onChange={(value) => handleInputChange("duration", value)}
+                            options={GUEST_DURATIONS.map((option) => ({
+                              value: option.id,
+                              label: option.label,
+                            }))}
+                            placeholder="Select a pass length…"
+                            ariaLabel="Pass length"
                           />
+                          {form.duration === "custom" && (
+                            <input
+                              type="datetime-local"
+                              value={form.valid_until}
+                              onChange={(e) => handleInputChange("valid_until", e.target.value)}
+                              className="input-field mt-2"
+                            />
+                          )}
+                          <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">
+                            The pass stops working at this time. The kiosk denies an expired pass.
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -1950,9 +1982,9 @@ export default function GuardPage() {
                   {enrollStep === 3 && (
                     <div className="space-y-5 animate-in fade-in duration-200">
                       {/* Student Info Card */}
-                      <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm">
-                        <div className="flex items-center justify-between mb-4 border-b border-surface-100 pb-3">
-                          <h3 className="text-base font-bold text-surface-900 flex items-center gap-2">
+                      <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                        <div className="mb-4 flex items-center justify-between border-b border-[#eef3fa] pb-3">
+                          <h3 className="flex items-center gap-2 text-[15px] font-semibold text-surface-900">
                             <ClipboardList className="w-5 h-5 text-primary-500" />
                             Review Guest Details
                           </h3>
@@ -2029,9 +2061,9 @@ export default function GuardPage() {
                       </div>
 
                       {/* Biometric Photos Card */}
-                      <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm">
-                        <div className="flex items-center justify-between mb-4 border-b border-surface-100 pb-3">
-                          <h3 className="text-base font-bold text-surface-900 flex items-center gap-2">
+                      <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                        <div className="mb-4 flex items-center justify-between border-b border-[#eef3fa] pb-3">
+                          <h3 className="flex items-center gap-2 text-[15px] font-semibold text-surface-900">
                             <CameraIcon className="w-5 h-5 text-primary-500" />
                             Biometric Photos ({takenPhotos.length}/{PHOTO_ANGLES.length})
                           </h3>
@@ -2120,7 +2152,7 @@ export default function GuardPage() {
                           resetForm();
                           setIsEnrollModalOpen(false);
                         }}
-                        className="px-6 py-3 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 font-medium rounded-xl transition-colors cursor-pointer"
+                        className="cursor-pointer rounded-xl border border-surface-200 bg-white px-5 py-2.5 text-sm font-semibold text-surface-700 transition-colors hover:bg-surface-50"
                       >
                         Cancel
                       </button>
@@ -2129,7 +2161,7 @@ export default function GuardPage() {
                         type="button"
                         onClick={() => setEnrollStep(2)}
                         disabled={takenPhotos.length === 0}
-                        className="btn-primary px-8 py-3 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        className="flex cursor-pointer items-center gap-2 rounded-xl bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <span>Next: Guest Info</span>
                         <ArrowRight className="w-4 h-4" />
@@ -2142,17 +2174,17 @@ export default function GuardPage() {
                       <button
                         type="button"
                         onClick={() => setEnrollStep(1)}
-                        className="px-6 py-3 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-surface-200 bg-white px-5 py-2.5 text-sm font-semibold text-surface-700 transition-colors hover:bg-surface-50"
                       >
                         <ArrowLeft className="w-4 h-4" />
-                        <span>Back to Photos</span>
+                        <span>Back</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setEnrollStep(3)}
                         disabled={!form.name.trim() || !form.purpose.trim()}
-                        className="btn-primary px-8 py-3 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        className="flex cursor-pointer items-center gap-2 rounded-xl bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <span>Next: Review</span>
                         <ArrowRight className="w-4 h-4" />
@@ -2165,17 +2197,17 @@ export default function GuardPage() {
                       <button
                         type="button"
                         onClick={() => setEnrollStep(2)}
-                        className="px-6 py-3 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
+                        className="flex cursor-pointer items-center gap-2 rounded-xl border border-surface-200 bg-white px-5 py-2.5 text-sm font-semibold text-surface-700 transition-colors hover:bg-surface-50"
                       >
                         <ArrowLeft className="w-4 h-4" />
-                        <span>Back to Edit</span>
+                        <span>Back</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={handleSubmit}
                         disabled={syncing.status === "syncing" || !form.consent}
-                        className="btn-primary px-8 py-3 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                        className="flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {syncing.status === "syncing" ? (
                           <span className="flex items-center gap-2">
@@ -2186,7 +2218,7 @@ export default function GuardPage() {
                           <>
                             <CheckCircle2 className="w-4 h-4" />
                             <span>
-                              Confirm & Register ({takenPhotos.length} photo
+                              Confirm &amp; register ({takenPhotos.length} photo
                               {takenPhotos.length !== 1 ? "s" : ""})
                             </span>
                           </>
@@ -2202,214 +2234,214 @@ export default function GuardPage() {
           {/* ─── TAB 1: STATION HOME (CALM, INTUITIVE & ACTION-FOCUSED) ─── */}
           {activeTab === "home" && (
             <div className="space-y-6">
-              {/* Calm Welcome & Quick Action Card: Zero Visual Glare, Intuitive & Clean */}
-              <div className="bg-white rounded-2xl border border-surface-200 shadow-xs p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-bold">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Gate 01 Station Online & Synced</span>
-                  </div>
-
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-surface-900 tracking-tight">
-                      Guest Biometric Enrollment
+              {/* Station hero: the dark navy screen, serif title and mono labels
+                  from the kiosk, so the gate and the kiosk read as one system. */}
+              <section className="station-hero">
+                <div className="station-hero-dots" aria-hidden="true" />
+                <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                  <div className="max-w-2xl">
+                    <p className="kicker">
+                      <span className="kicker-tick" />
+                      Gate 01 · Station home
+                    </p>
+                    <h2 className="hero-title">
+                      Guest <em>biometric</em> enrollment
                     </h2>
-                    <p className="text-surface-500 text-sm sm:text-base font-medium mt-1 leading-relaxed">
-                      Register visitor details, capture 5-angle facial biometrics, and send the
-                      pass to the gate terminal.
+                    <p className="mt-3 max-w-xl text-[14.5px] leading-relaxed text-[#c6d6ee]">
+                      Record the visitor, take the five face photos, and send the pass to the
+                      kiosk. The gate accepts a face match or the guest QR pass.
                     </p>
-                  </div>
 
-                  {/* Calm, informative pills without visual noise */}
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface-50 text-surface-700 text-xs font-bold border border-surface-200">
-                      <Users className="w-3.5 h-3.5 text-primary-600" />
-                      <span>
-                        <strong>{recentEnrollments.length}</strong> Guests Today
-                      </span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-surface-50 text-surface-700 text-xs font-bold border border-surface-200">
-                      <Camera className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>5-Angle Face Scanner Ready</span>
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold border ${
-                        lockdownOn
-                          ? "bg-rose-50 text-rose-700 border-rose-200"
-                          : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      }`}
-                      title={
-                        lockdownOn
-                          ? "LOCKDOWN ACTIVE — deny all, override only"
-                          : "Policy mode — face or school ID, plus guest pass."
-                      }
-                    >
-                      <Shield
-                        className={`w-3.5 h-3.5 ${lockdownOn ? "text-rose-600" : "text-emerald-600"}`}
-                      />
-                      <span>{lockdownOn ? "LOCKDOWN ACTIVE" : "POLICY ON"}</span>
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => {
-                    setEnrollStep(1);
-                    setIsEnrollModalOpen(true);
-                  }}
-                  className="w-full md:w-auto px-7 py-4 bg-primary-600 hover:bg-primary-700 active:scale-98 text-white font-black text-base sm:text-lg rounded-xl shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-3 shrink-0 cursor-pointer"
-                >
-                  <UserPlus className="w-5 h-5" />
-                  <span>+ Enroll Guest</span>
-                </button>
-              </div>
-
-              {/* Today's Recent Enrollments Feed */}
-              <div className="bg-white rounded-3xl border border-surface-200 shadow-xs overflow-hidden">
-                <div className="p-6 border-b border-surface-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h3 className="text-lg sm:text-xl font-black text-surface-900">
-                        Recent Guests (Today)
-                      </h3>
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-50 text-primary-700 border border-primary-100">
-                        {recentEnrollments.length} today
-                      </span>
+                    <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-4">
+                      <div>
+                        <span className="hero-fact-label">Guests today</span>
+                        <span className="hero-fact-value">
+                          {recentEnrollments.length} registered
+                        </span>
+                      </div>
+                      <div className="hidden h-8 w-px bg-white/15 sm:block" />
+                      <div>
+                        <span className="hero-fact-label">Station</span>
+                        <span className="hero-fact-value">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#4ade80]" />
+                          Online · synced
+                        </span>
+                      </div>
+                      <div className="hidden h-8 w-px bg-white/15 sm:block" />
+                      <div>
+                        <span className="hero-fact-label">Access policy</span>
+                        <span className="hero-fact-value">
+                          {lockdownOn ? "Lockdown · guard override" : "Face or pass"}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-surface-500 text-xs sm:text-sm font-medium mt-0.5">
-                      Enrolled guests are immediately ready for biometric access at Gate 01.
-                    </p>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => {
+                      setEnrollStep(1);
+                      setIsEnrollModalOpen(true);
+                    }}
+                    className="hero-cta w-full md:w-auto"
+                  >
+                    <UserPlus className="h-[18px] w-[18px]" />
+                    Enroll guest
+                  </button>
+                </div>
+              </section>
+
+              {/* Three counters, set like an instrument panel. */}
+              <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <article className="stat-card">
+                  <p className="stat-label">Guests today</p>
+                  <p className="stat-value">{recentEnrollments.length}</p>
+                  <p className="stat-note">Registered at this station</p>
+                </article>
+                <article className="stat-card">
+                  <p className="stat-label">Can enter</p>
+                  <p className="stat-value">
+                    {recentEnrollments.filter((g) => guestState(g) === "active").length}
+                  </p>
+                  <p className="stat-note">Face match, QR or guest pass</p>
+                </article>
+                <article className="stat-card">
+                  <p className="stat-label">Pass expired</p>
+                  <p className="stat-value">
+                    {recentEnrollments.filter((g) => guestState(g) === "expired").length}
+                  </p>
+                  <p className="stat-note">Renew the pass to let them in</p>
+                </article>
+              </section>
+
+              {/* Today's recent enrollments. */}
+              <section className="panel">
+                <div className="panel-head">
+                  <span className="panel-title">Recent guests · today</span>
+                  <span className="panel-note">Gate 01</span>
+
+                  <div className="ml-auto flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         void loadRecentEnrollments();
                         pushToast("info", "List updated");
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-surface-50 hover:bg-surface-100 text-surface-700 text-xs font-bold rounded-xl border border-surface-200 transition-colors cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#dbe6f7] bg-white px-3 py-1.5 text-[11.5px] font-semibold text-surface-600 transition-colors hover:border-[#b9cbe6] hover:text-surface-900"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Refresh</span>
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Refresh
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setActiveTab("directory")}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-bold rounded-xl border border-primary-100 transition-colors cursor-pointer"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11.5px] font-semibold text-[#14459f] transition-colors hover:bg-[#eef4ff]"
                     >
-                      <span>View All in Directory</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      Open directory
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>
 
-                <div className="divide-y divide-surface-100">
+                <div className="divide-y divide-[#eef3fa]">
                   {recentEnrollments.length > 0 ? (
                     recentEnrollments.slice(0, 6).map((guest, idx) => (
                       <div
                         key={idx}
-                        className="p-4 sm:p-5 hover:bg-surface-50/80 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        className="flex flex-col justify-between gap-3 px-5 py-4 transition-colors hover:bg-[#f7fafe] sm:flex-row sm:items-center"
                       >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-100 to-orange-100 border border-amber-200/60 flex items-center justify-center text-amber-700 font-black text-sm shrink-0">
+                        <div className="flex min-w-0 items-center gap-4">
+                          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-[#dbe6f7] bg-[#eef4ff] font-mono text-[11px] font-semibold tracking-[0.06em] text-[#14459f]">
                             {guest.name
                               .split(" ")
                               .map((n) => n[0])
                               .slice(0, 2)
                               .join("")
                               .toUpperCase() || "GU"}
-                          </div>
+                          </span>
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="text-base font-black text-surface-900 truncate">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h4 className="truncate text-[15px] font-semibold text-surface-900">
                                 {guest.name}
                               </h4>
-                              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold border bg-amber-50 text-amber-700 border-amber-200">
-                                Guest
-                              </span>
+                              <span className="chip">Guest</span>
                               {guest.purpose && (
-                                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-semibold bg-surface-100 text-surface-700 border border-surface-200 truncate max-w-[220px]">
+                                <span className="chip chip-muted max-w-[220px] truncate">
                                   {guest.purpose}
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-3 mt-1 text-xs text-surface-500 flex-wrap">
-                              <span className="flex items-center gap-1 font-medium text-surface-600">
-                                <Clock className="w-3.5 h-3.5 text-surface-400" />
-                                {guest.time || "Recently registered"}
+                            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] font-medium text-surface-500">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Clock className="h-3 w-3 text-surface-400" />
+                                {guest.time || "Just now"}
                               </span>
                               {guest.contact && (
-                                <span className="flex items-center gap-1 font-medium text-surface-600">
-                                  <PhoneCall className="w-3.5 h-3.5 text-surface-400" />
+                                <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+                                  <PhoneCall className="h-3 w-3 text-surface-400" />
                                   {guest.contact}
                                 </span>
                               )}
-                              <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                {guest.photos === 1
-                                  ? "1 Photo Synced"
-                                  : `${guest.photos || 5} Photos Synced`}
+                              <span className="inline-flex items-center gap-1.5">
+                                <CheckCircle2 className="h-3 w-3 text-[#1a9c63]" />
+                                {guest.photos === 1 ? "1 photo" : `${guest.photos || 5} photos`}{" "}
+                                synced
                               </span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 self-start sm:self-center">
+                        <div className="self-start sm:self-center">
                           <GuestStatusPill state={guestState(guest)} />
                         </div>
                       </div>
                     ))
                   ) : (
-                    <div className="p-12 text-center">
-                      <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-surface-100 border border-surface-200 flex items-center justify-center">
-                        <Users className="w-7 h-7 text-surface-400" />
+                    <div className="px-6 py-14 text-center">
+                      <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-xl border border-[#dbe6f7] bg-[#f4f8ff]">
+                        <Users className="h-5 w-5 text-[#14459f]" />
                       </div>
-                      <h4 className="text-base font-bold text-surface-800">
-                        No guest enrollments yet today
+                      <h4 className="display-serif text-[19px] font-semibold text-surface-900">
+                        No guests yet today
                       </h4>
-                      <p className="text-xs sm:text-sm text-surface-500 mt-1 max-w-sm mx-auto">
-                        Ready to enroll the first guest? Click the button above to begin photo
-                        capture.
+                      <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] font-medium text-surface-500">
+                        Enroll the first visitor and the pass is ready at the kiosk at once.
                       </p>
                       <button
                         onClick={() => {
                           setEnrollStep(1);
                           setIsEnrollModalOpen(true);
                         }}
-                        className="mt-4 px-5 py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer inline-flex items-center gap-2"
+                        className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0b2a5b] px-4 py-2.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#1a56c4]"
                       >
-                        <UserPlus className="w-4 h-4" />
-                        <span>Enroll Guest</span>
+                        <UserPlus className="h-4 w-4" />
+                        Enroll guest
                       </button>
                     </div>
                   )}
                 </div>
-              </div>
+              </section>
 
-              {/* Clean Guardhouse Hotline Banner */}
-              <div className="p-4 bg-white rounded-2xl border border-surface-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-surface-600">
-                <div className="flex items-center gap-2">
-                  <PhoneCall className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span className="font-bold text-surface-800">Gate 01 Guardhouse Assistance:</span>
+              {/* Guardhouse contacts, set as one quiet hairline strip. */}
+              <div className="flex flex-col gap-3 rounded-[14px] border border-[#dbe6f7] bg-white/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] font-medium text-surface-600">
+                  <span className="mono-label">Guardhouse</span>
                   <span>
-                    Security Dispatch: <strong>Ext. 101</strong>
+                    Security dispatch · <strong className="text-surface-900">Ext. 101</strong>
                   </span>
                   <span>
-                    • IT / Kiosk Support: <strong>Ext. 108</strong>
+                    IT / kiosk · <strong className="text-surface-900">Ext. 108</strong>
                   </span>
                   <span>
-                    • Radio: <strong>Channel 1</strong>
+                    Radio · <strong className="text-surface-900">Channel 1</strong>
                   </span>
                 </div>
                 <button
                   onClick={() => setActiveTab("guide")}
-                  className="text-primary-600 hover:text-primary-700 font-bold hover:underline self-start sm:self-auto cursor-pointer"
+                  className="self-start text-[12px] font-semibold text-[#14459f] transition-colors hover:text-[#0b2a5b] hover:underline sm:self-auto cursor-pointer"
                 >
-                  {" "}
-                  View Campus & Camera Guide →
+                  Campus &amp; camera guide →
                 </button>
               </div>
             </div>
@@ -2522,7 +2554,7 @@ export default function GuardPage() {
                             >
                               <td className="py-4 px-6">
                                 <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-100 to-orange-100 border border-amber-200/60 flex items-center justify-center text-amber-700 font-black text-sm shrink-0">
+                                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-[#dbe6f7] bg-[#eef4ff] font-mono text-[11px] font-semibold tracking-[0.06em] text-[#14459f]">
                                     {guest.name
                                       .split(" ")
                                       .map((n) => n[0])
@@ -2622,7 +2654,7 @@ export default function GuardPage() {
                       {filteredEnrollments.map((guest, idx) => (
                         <div key={`guest-card-${guest.id || idx}`} className="p-5 sm:p-6">
                           <div className="flex items-start gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-amber-100 to-orange-100 border border-amber-200/60 flex items-center justify-center text-amber-800 font-black text-base shrink-0">
+                            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] border border-[#dbe6f7] bg-[#eef4ff] font-mono text-[12px] font-semibold tracking-[0.06em] text-[#14459f]">
                               {guest.name
                                 .split(" ")
                                 .map((n) => n[0])
@@ -2754,7 +2786,7 @@ export default function GuardPage() {
               {/* Section 1: Photo Capture Standards (High Contrast DOs and DONTs) */}
               <div className="bg-white p-6 sm:p-8 rounded-3xl border border-surface-200 shadow-xs space-y-6">
                 <div className="flex items-center gap-3 border-b border-surface-100 pb-4">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-[#dbe6f7] bg-[#eef4ff] text-[#14459f]">
                     <Lightbulb className="w-5 h-5" />
                   </div>
                   <div>

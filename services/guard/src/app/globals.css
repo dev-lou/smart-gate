@@ -63,6 +63,195 @@
            focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 
            transition-colors;
   }
+
+  /* ── Kiosk type pairing ──────────────────────────────────────
+     The kiosk sets every heading in Source Serif 4 and every label in
+     JetBrains Mono. The station uses the same two faces, so the gate and the
+     kiosk read as one instrument. */
+  .display-serif {
+    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    letter-spacing: -0.01em;
+  }
+
+  .kicker {
+    @apply flex items-center gap-2 font-mono text-[10.5px] font-semibold uppercase;
+    letter-spacing: 0.2em;
+    color: rgba(198, 216, 244, 0.85);
+  }
+
+  .kicker-tick {
+    @apply inline-block h-[2px] w-6 shrink-0;
+    background: #5d8ee3;
+  }
+
+  /* ── Station hero: the dark navy screen from the kiosk ───────── */
+  .station-hero {
+    @apply relative overflow-hidden rounded-[22px] px-6 py-7 sm:px-8 sm:py-8;
+    background:
+      radial-gradient(120% 150% at 8% 0%, #14459f 0%, rgba(20, 69, 159, 0) 60%),
+      linear-gradient(145deg, #0b2a5b 0%, #06142c 100%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 30px 60px -42px rgba(6, 20, 44, 0.95);
+  }
+
+  .station-hero-dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(
+      circle at center,
+      rgba(198, 216, 244, 0.16) 1px,
+      transparent 1.1px
+    );
+    background-size: 20px 20px;
+    -webkit-mask-image: radial-gradient(130% 110% at 100% 0%, #000 0%, transparent 72%);
+    mask-image: radial-gradient(130% 110% at 100% 0%, #000 0%, transparent 72%);
+  }
+
+  .hero-title {
+    @apply mt-2.5 text-[29px] font-semibold leading-[1.06] sm:text-[38px];
+    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    color: #fff;
+    letter-spacing: -0.015em;
+  }
+
+  .hero-title em {
+    font-style: italic;
+    color: #cfe0ff;
+  }
+
+  .hero-fact-label {
+    @apply block font-mono text-[9.5px] font-semibold uppercase;
+    letter-spacing: 0.16em;
+    color: rgba(178, 201, 235, 0.78);
+  }
+
+  .hero-fact-value {
+    @apply mt-1 flex items-center gap-1.5 text-[13px] font-semibold text-white;
+  }
+
+  .hero-cta {
+    @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-2.5
+           rounded-xl px-6 py-3.5 text-[15px] font-semibold transition-colors;
+    background: #fff;
+    color: #0b2a5b;
+  }
+
+  .hero-cta:hover {
+    background: #e8f0fe;
+  }
+
+  /* ── Panels and counters ────────────────────────────────────── */
+  .panel {
+    @apply overflow-hidden rounded-[18px] border bg-white;
+    border-color: var(--sg-line);
+    box-shadow:
+      0 1px 0 rgba(11, 42, 91, 0.03),
+      0 14px 30px -26px rgba(11, 42, 91, 0.55);
+  }
+
+  .panel-head {
+    @apply flex flex-wrap items-center gap-3 px-5 py-3.5;
+    border-bottom: 1px solid var(--sg-line-soft);
+    background: linear-gradient(180deg, #ffffff 0%, #f7fafe 100%);
+  }
+
+  .panel-title {
+    @apply font-mono text-[10.5px] font-semibold uppercase;
+    letter-spacing: 0.14em;
+    color: var(--sg-navy);
+  }
+
+  .panel-note {
+    @apply font-mono text-[10px] uppercase;
+    letter-spacing: 0.12em;
+    color: #8494ab;
+  }
+
+  .stat-card {
+    @apply relative overflow-hidden rounded-[18px] border bg-white px-5 py-4;
+    border-color: var(--sg-line);
+    box-shadow: 0 1px 0 rgba(11, 42, 91, 0.03);
+  }
+
+  .stat-card::after {
+    content: "";
+    position: absolute;
+    right: -12px;
+    top: -12px;
+    width: 104px;
+    height: 104px;
+    background-image: radial-gradient(
+      circle at center,
+      rgba(11, 42, 91, 0.2) 1px,
+      transparent 1.1px
+    );
+    background-size: 10px 10px;
+    -webkit-mask-image: linear-gradient(135deg, #000 0%, transparent 72%);
+    mask-image: linear-gradient(135deg, #000 0%, transparent 72%);
+    pointer-events: none;
+  }
+
+  .stat-label {
+    @apply font-mono text-[10px] font-semibold uppercase;
+    letter-spacing: 0.14em;
+    color: #66788f;
+  }
+
+  .stat-value {
+    @apply mt-2 text-[34px] font-semibold leading-none tracking-[-0.02em];
+    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    color: var(--sg-navy);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-note {
+    @apply mt-2 text-[11.5px] font-medium;
+    color: #8494ab;
+  }
+
+  /* ── Quiet chips: no fill, one hairline, blue ink ───────────── */
+  .chip {
+    @apply inline-flex items-center rounded-[6px] border bg-white px-2 py-0.5
+           text-[11px] font-semibold;
+    border-color: #dbe6f7;
+    color: #14459f;
+  }
+
+  .chip-muted {
+    @apply font-medium;
+    border-color: #e6edf7;
+    color: #526a8a;
+  }
+
+  /* A status word on a white chip with a square dot. No yellow anywhere: green
+     means the pass works, brick red means it expired, grey means it is off. */
+  .state-badge {
+    @apply inline-flex items-center gap-1.5 rounded-[7px] border bg-white px-2.5 py-1
+           text-[11.5px] font-semibold;
+    border-color: #e0e7f3;
+    color: #26324a;
+    white-space: nowrap;
+  }
+
+  .state-badge i {
+    @apply h-[7px] w-[7px] rounded-[2px];
+    background: #1a9c63;
+  }
+
+  .state-badge[data-tone="warn"] i {
+    background: #b04a3c;
+  }
+
+  .state-badge[data-tone="off"] i {
+    background: #8798ad;
+  }
+
+  .mono-label {
+    @apply font-mono text-[10px] font-semibold uppercase;
+    letter-spacing: 0.14em;
+    color: #66788f;
+  }
 }
 
 /* ─── Skeletons ─────────────────────────────────────────────── */

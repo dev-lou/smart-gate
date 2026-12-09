@@ -4,11 +4,17 @@ import { ListSkeleton, TableSkeleton } from "@/components/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
-import { ensureFaceBoxDetector, detectFaceBoxes, paintFaceBoxOverlay } from "@/lib/faceBox";
+import {
+  ensureFaceBoxDetector,
+  detectFaceBoxes,
+  paintFaceBoxOverlay,
+  fileHasOneClearFace,
+} from "@/lib/faceBox";
 import { useToast } from "@/components/ToastProvider";
 import QRCode from "qrcode";
 import { encodeStudentQr } from "@/lib/qrPayload";
 import EnrollmentWizard from "@/components/EnrollmentWizard";
+import Select from "@/components/Select";
 import {
   Users,
   UserPlus,
@@ -31,6 +37,11 @@ import {
   Image as ImageIcon,
   QrCode,
   SwitchCamera,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  ClipboardList,
+  Lightbulb,
 } from "lucide-react";
 
 interface Student {
@@ -61,6 +72,60 @@ interface Guest {
 }
 
 const DEPARTMENTS = ["ALL", "CBMSD", "CICI", "COAG", "Education"];
+
+/** Common reasons for a visit. The guard station offers the same list. */
+const GUEST_PURPOSES = [
+  "Parent-teacher meeting",
+  "Official business",
+  "Delivery",
+  "Contractor work",
+  "Job applicant",
+  "Alumni visit",
+];
+
+/** Pass lengths for a guest. The guard station offers the same list. */
+const PASS_DURATIONS = [
+  { value: "1h", label: "1 hour" },
+  { value: "4h", label: "4 hours" },
+  { value: "eod", label: "Until 6 PM today" },
+  { value: "1d", label: "1 day" },
+  { value: "3d", label: "3 days" },
+  { value: "1w", label: "1 week" },
+  { value: "custom", label: "Custom date and time…" },
+];
+
+/** Resolve a preset (or a custom local date-time) to one expiry timestamp. */
+function durationToIso(duration: string, customLocal: string): string | null {
+  if (duration === "custom") {
+    if (!customLocal.trim()) return null;
+    const d = new Date(customLocal);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const end = new Date();
+  switch (duration) {
+    case "1h":
+      end.setHours(end.getHours() + 1);
+      break;
+    case "4h":
+      end.setHours(end.getHours() + 4);
+      break;
+    case "1d":
+      end.setDate(end.getDate() + 1);
+      break;
+    case "3d":
+      end.setDate(end.getDate() + 3);
+      break;
+    case "1w":
+      end.setDate(end.getDate() + 7);
+      break;
+    case "eod":
+    default:
+      end.setHours(18, 0, 0, 0);
+      if (end.getTime() <= Date.now()) end.setDate(end.getDate() + 1);
+      break;
+  }
+  return end.toISOString();
+}
 
 const EDIT_PHOTO_LABELS = ["Front", "Left 45°", "Right 45°", "Up", "Down"] as const;
 const MAX_EDIT_PHOTOS = 5;
@@ -169,12 +234,24 @@ export default function StudentsPage() {
   const [guestForm, setGuestForm] = useState({
     name: "",
     purpose: "",
+    /** True when the admin picked "Other…" and types the reason by hand. */
+    purposeOther: false,
     contact: "",
+    host_name: "",
+    duration: "eod",
+    valid_until: "",
     consent: false,
   });
   const [guestPhotos, setGuestPhotos] = useState<EditPhoto[]>(emptyEditPhotos);
   const [guestCameraIndex, setGuestCameraIndex] = useState<number | null>(null);
   const [guestSaving, setGuestSaving] = useState(false);
+  const [guestStep, setGuestStep] = useState<1 | 2 | 3>(1);
+  /** Photo slots that hold a picture; the guest wizard needs at least one. */
+  const guestPhotoCount = guestPhotos.filter((p) => p.preview !== null).length;
+  /** Per slot: does the picture hold one clear face? null = not read yet. */
+  const [guestFaceOk, setGuestFaceOk] = useState<(boolean | null)[]>(
+    emptyEditPhotos().map(() => null),
+  );
   const guestVideoRef = useRef<HTMLVideoElement>(null);
   const guestCanvasRef = useRef<HTMLCanvasElement>(null);
   const guestStreamRef = useRef<MediaStream | null>(null);
@@ -297,9 +374,20 @@ export default function StudentsPage() {
   }, [personTab, loadGuests]);
 
   function openGuestModal() {
-    setGuestForm({ name: "", purpose: "", contact: "", consent: false });
+    setGuestForm({
+      name: "",
+      purpose: "",
+      purposeOther: false,
+      contact: "",
+      host_name: "",
+      duration: "eod",
+      valid_until: "",
+      consent: false,
+    });
     setGuestPhotos(emptyEditPhotos());
+    setGuestFaceOk(emptyEditPhotos().map(() => null));
     setGuestCameraIndex(null);
+    setGuestStep(1);
     setGuestOpen(true);
   }
 
@@ -307,6 +395,7 @@ export default function StudentsPage() {
     guestStreamRef.current?.getTracks().forEach((t) => t.stop());
     guestStreamRef.current = null;
     setGuestCameraIndex(null);
+    setGuestStep(1);
     setGuestPhotos((prev) => {
       prev.forEach((p) => {
         if (p.file && p.preview) URL.revokeObjectURL(p.preview);
@@ -324,6 +413,7 @@ export default function StudentsPage() {
         i === slotIndex ? { preview: null, file: null, keptUrl: null } : p,
       );
     });
+    setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? null : v)));
   }
 
   function openGuestUpload(slotIndex: number) {
@@ -346,6 +436,14 @@ export default function StudentsPage() {
         i === slotIndex ? { preview: URL.createObjectURL(file), file, keptUrl: null } : p,
       );
     });
+    // Read the picture the same way the kiosk will, so both desks give the
+    // same warning about a photo with no clear face.
+    setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? null : v)));
+    void fileHasOneClearFace(file)
+      .then((ok) =>
+        setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? ok : v))),
+      )
+      .catch(() => undefined);
     event.target.value = "";
   }
 
@@ -402,6 +500,12 @@ export default function StudentsPage() {
             i === slotIndex ? { preview: previewUrl, file, keptUrl: null } : p,
           );
         });
+        setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? null : v)));
+        void fileHasOneClearFace(file)
+          .then((ok) =>
+            setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? ok : v))),
+          )
+          .catch(() => undefined);
         stopGuestCamera();
       },
       "image/jpeg",
@@ -450,10 +554,16 @@ export default function StudentsPage() {
         const { data: urlData } = supabase.storage.from("student-photos").getPublicUrl(photoPath);
         photoUrls.push(urlData?.publicUrl || photoPath);
       }
+      const validUntil =
+        durationToIso(guestForm.duration, guestForm.valid_until) ??
+        (durationToIso("eod", "") as string);
       const guestPayload: Record<string, unknown> = {
         name: guestForm.name.trim(),
         purpose: guestForm.purpose.trim(),
         contact: guestForm.contact.trim() || null,
+        host_name: guestForm.host_name.trim() || null,
+        valid_until: validUntil,
+        status: "active",
         photo_url: JSON.stringify(photoUrls),
         is_active: true,
         consent_given: true,
@@ -461,10 +571,14 @@ export default function StudentsPage() {
       };
       let insertError = (await supabase.from("guests").insert(guestPayload)).error;
       if (insertError && (insertError.code === "42703" || insertError.code === "PGRST204")) {
-        // Migration 021 not applied yet — save without the consent columns.
-        console.warn("[Dashboard] 021 not applied — saving guest without consent columns.");
+        // Later migrations not applied yet — save the base shape so the
+        // enrollment still succeeds.
+        console.warn("[Dashboard] Guest pass columns missing — saving the base record.");
         delete guestPayload.consent_given;
         delete guestPayload.consent_at;
+        delete guestPayload.host_name;
+        delete guestPayload.valid_until;
+        delete guestPayload.status;
         insertError = (await supabase.from("guests").insert(guestPayload)).error;
       }
       if (insertError) throw insertError;
@@ -1203,7 +1317,7 @@ export default function StudentsPage() {
             className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm"
             onClick={() => setViewing(null)}
           />
-          <div className="relative w-full max-w-2xl max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+          <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-[#dbe6f7] bg-white shadow-[0_40px_90px_-40px_rgba(11,42,91,0.55)]">
             <div className="p-6 border-b border-surface-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-2xl bg-primary-50 border border-primary-100 flex items-center justify-center">
@@ -1401,10 +1515,12 @@ export default function StudentsPage() {
             className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm"
             onClick={closeEdit}
           />
-          <div className="relative w-full max-w-2xl max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+          <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-[#dbe6f7] bg-white shadow-[0_40px_90px_-40px_rgba(11,42,91,0.55)]">
             <div className="p-6 border-b border-surface-100 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-surface-900 flex items-center gap-2">
-                <Pencil className="w-5 h-5 text-primary-500" />
+              <h2 className="display-serif flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.01em] text-surface-900">
+                <span className="grid h-9 w-9 place-items-center rounded-lg border border-[#dbe6f7] bg-[#f4f8ff] text-primary-600">
+                  <Pencil className="h-[18px] w-[18px]" />
+                </span>
                 Edit Student
               </h2>
               <button
@@ -1440,51 +1556,46 @@ export default function StudentsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm text-surface-700 mb-1.5 font-bold">Course</label>
-                  <select
+                  <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                    Course
+                  </label>
+                  <Select
                     value={editForm.department}
-                    onChange={(e) => setEditForm((f) => ({ ...f, department: e.target.value }))}
-                    className="input-field"
-                  >
-                    <option value="">—</option>
-                    {DEPARTMENTS.filter((d) => d !== "ALL").map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => setEditForm((f) => ({ ...f, department: value }))}
+                    options={DEPARTMENTS.filter((d) => d !== "ALL").map((d) => ({
+                      value: d,
+                      label: d,
+                    }))}
+                    placeholder="Select course…"
+                    ariaLabel="Course"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm text-surface-700 mb-1.5 font-bold">
+                  <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
                     Year Level
                   </label>
-                  <select
+                  <Select
                     value={editForm.grade}
-                    onChange={(e) => setEditForm((f) => ({ ...f, grade: e.target.value }))}
-                    className="input-field"
-                  >
-                    <option value="">—</option>
-                    {["1st Year", "2nd Year", "3rd Year", "4th Year"].map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => setEditForm((f) => ({ ...f, grade: value }))}
+                    options={["1st Year", "2nd Year", "3rd Year", "4th Year"].map((y) => ({
+                      value: y,
+                      label: y,
+                    }))}
+                    placeholder="Select year…"
+                    ariaLabel="Year level"
+                  />
                 </div>
                 <div>
-                  <label className="block text-sm text-surface-700 mb-1.5 font-bold">Section</label>
-                  <select
+                  <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                    Section
+                  </label>
+                  <Select
                     value={editForm.section}
-                    onChange={(e) => setEditForm((f) => ({ ...f, section: e.target.value }))}
-                    className="input-field"
-                  >
-                    <option value="">—</option>
-                    {["A", "B", "C", "D"].map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(value) => setEditForm((f) => ({ ...f, section: value }))}
+                    options={["A", "B", "C", "D"].map((s) => ({ value: s, label: s }))}
+                    placeholder="Select section…"
+                    ariaLabel="Section"
+                  />
                 </div>
               </div>
               {editForm.department && (
@@ -1616,9 +1727,9 @@ export default function StudentsPage() {
         </div>
       )}
 
-      {/* ─── Guest registration modal ─── */}
+      {/* ─── Guest registration modal: the same three steps as the guard station ─── */}
       {guestOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
           <canvas ref={guestCanvasRef} className="hidden" />
           <input
             ref={guestFileInputRef}
@@ -1685,190 +1796,607 @@ export default function StudentsPage() {
             className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm"
             onClick={closeGuestModal}
           />
-          <div className="relative w-full max-w-2xl max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
-            <div className="p-6 border-b border-surface-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold text-surface-900 flex items-center gap-2">
-                  <UserPlus className="w-5 h-5 text-amber-500" />
-                  Register Guest
-                </h2>
-                <p className="text-xs font-medium text-surface-500 mt-0.5">
-                  Personal details + face photos — no course needed
-                </p>
-              </div>
-              <button
-                onClick={closeGuestModal}
-                className="p-2 hover:bg-surface-100 rounded-full transition-colors text-surface-500 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="md:col-span-2">
-                  <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                    Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={guestForm.name}
-                    onChange={(e) => setGuestForm((f) => ({ ...f, name: e.target.value }))}
-                    placeholder="e.g., Juan Dela Cruz"
-                    className="input-field"
-                  />
-                </div>
+          <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-[#dbe6f7] bg-white shadow-[0_40px_90px_-40px_rgba(11,42,91,0.55)]">
+            {/* Header + step bar */}
+            <div className="z-10 border-b border-[#eef3fa] bg-white px-6 py-5">
+              <div className="mb-4 flex items-start justify-between gap-4">
                 <div>
-                  <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                    Purpose of Visit *
-                  </label>
-                  <input
-                    type="text"
-                    value={guestForm.purpose}
-                    onChange={(e) => setGuestForm((f) => ({ ...f, purpose: e.target.value }))}
-                    placeholder="e.g., Delivery, Meeting"
-                    className="input-field"
-                  />
+                  <h2 className="display-serif flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.01em] text-surface-900">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg border border-[#dbe6f7] bg-[#f4f8ff] text-primary-600">
+                      <UserPlus className="h-[18px] w-[18px]" />
+                    </span>
+                    Enroll New Guest
+                  </h2>
+                  <p className="mt-1 text-[13px] font-medium text-surface-500">
+                    {guestStep === 1 && "Step 1 of 3: Capture Biometric Photos"}
+                    {guestStep === 2 && "Step 2 of 3: Guest Information"}
+                    {guestStep === 3 && "Step 3 of 3: Review & Finalize Registration"}
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                    Contact Number
-                  </label>
-                  <input
-                    type="text"
-                    value={guestForm.contact}
-                    onChange={(e) => setGuestForm((f) => ({ ...f, contact: e.target.value }))}
-                    placeholder="e.g., 0917-123-4567"
-                    className="input-field"
-                  />
-                </div>
+                <button
+                  onClick={closeGuestModal}
+                  className="cursor-pointer rounded-full p-2 text-surface-500 transition-colors hover:bg-surface-100"
+                  aria-label="Close modal"
+                >
+                  <X className="h-5 w-5" />
+                </button>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-bold text-surface-900 flex items-center gap-2">
-                    <Camera className="w-4 h-4 text-primary-500" />
-                    Guest Photos ({guestPhotos.filter((p) => p.preview).length}/{MAX_EDIT_PHOTOS})
-                  </h3>
-                  <span className="text-[11px] font-medium text-surface-400">
-                    At least 1 photo required
+              <div className="grid grid-cols-3 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setGuestStep(1)}
+                  className={`flex items-center gap-2 border-b-2 pb-1.5 text-left transition-all ${
+                    guestStep === 1
+                      ? "border-primary-600 font-bold text-primary-700"
+                      : guestStep > 1
+                        ? "cursor-pointer border-green-600 font-semibold text-green-700"
+                        : "cursor-default border-surface-200 font-medium text-surface-400"
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${
+                      guestStep > 1
+                        ? "bg-green-600 text-white"
+                        : guestStep === 1
+                          ? "bg-primary-600 text-white"
+                          : "bg-surface-200 text-surface-500"
+                    }`}
+                  >
+                    {guestStep > 1 ? "✓" : "1"}
                   </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                  {guestPhotos.map((photo, index) => {
-                    const isFilled = photo.preview !== null;
-                    return (
-                      <div key={index} className="flex flex-col items-center">
-                        <div
-                          className={`w-full aspect-[4/3] rounded-xl border-2 flex items-center justify-center overflow-hidden ${
-                            isFilled
-                              ? "border-green-500/50 bg-green-500/5"
-                              : "border-dashed border-surface-300 bg-surface-50"
-                          }`}
-                        >
-                          {photo.preview ? (
-                            <img
-                              src={photo.preview}
-                              alt={`${EDIT_PHOTO_LABELS[index]} photo`}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <div className="text-center p-2">
-                              <Camera className="w-5 h-5 text-surface-300 mx-auto mb-1" />
-                              <p className="text-surface-500 font-medium text-[11px]">
-                                {EDIT_PHOTO_LABELS[index]}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                        <p className="text-[11px] font-bold text-surface-600 mt-1.5">
-                          {EDIT_PHOTO_LABELS[index]}
-                        </p>
-                        <div className="flex gap-1.5 mt-1.5 flex-wrap justify-center">
-                          {isFilled ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => void startGuestCamera(index)}
-                                className="text-[11px] px-2.5 py-1.5 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                              >
-                                <RefreshCw className="w-3 h-3" />
-                                Retake
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openGuestUpload(index)}
-                                className="text-[11px] px-2.5 py-1.5 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                              >
-                                <ImageIcon className="w-3 h-3" />
-                                Replace
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => removeGuestPhoto(index)}
-                                className="text-[11px] px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 font-medium rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                              >
-                                <X className="w-3 h-3" />
-                                Remove
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => void startGuestCamera(index)}
-                                className="text-[11px] px-2.5 py-1.5 bg-primary-50 hover:bg-primary-100 text-primary-700 font-medium rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                              >
-                                <Camera className="w-3 h-3" />
-                                Take
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openGuestUpload(index)}
-                                className="text-[11px] px-2.5 py-1.5 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
-                              >
-                                <ImageIcon className="w-3 h-3" />
-                                Upload
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                  <span className="text-xs sm:text-sm">1. Photos</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (guestPhotoCount > 0) setGuestStep(2);
+                  }}
+                  className={`flex items-center gap-2 border-b-2 pb-1.5 text-left transition-all ${
+                    guestStep === 2
+                      ? "border-primary-600 font-bold text-primary-700"
+                      : guestStep > 2
+                        ? "cursor-pointer border-green-600 font-semibold text-green-700"
+                        : "cursor-default border-surface-200 font-medium text-surface-400"
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${
+                      guestStep > 2
+                        ? "bg-green-600 text-white"
+                        : guestStep === 2
+                          ? "bg-primary-600 text-white"
+                          : "bg-surface-200 text-surface-500"
+                    }`}
+                  >
+                    {guestStep > 2 ? "✓" : "2"}
+                  </span>
+                  <span className="text-xs sm:text-sm">2. Information</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (guestPhotoCount > 0 && guestForm.name.trim() && guestForm.purpose.trim()) {
+                      setGuestStep(3);
+                    }
+                  }}
+                  className={`flex items-center gap-2 border-b-2 pb-1.5 text-left transition-all ${
+                    guestStep === 3
+                      ? "border-primary-600 font-bold text-primary-700"
+                      : "cursor-default border-surface-200 font-medium text-surface-400"
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-xs ${
+                      guestStep === 3
+                        ? "bg-primary-600 text-white"
+                        : "bg-surface-200 text-surface-500"
+                    }`}
+                  >
+                    3
+                  </span>
+                  <span className="text-xs sm:text-sm">3. Review</span>
+                </button>
               </div>
             </div>
 
-            <label className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-xl cursor-pointer">
-              <input
-                type="checkbox"
-                checked={guestForm.consent}
-                onChange={(e) => setGuestForm((f) => ({ ...f, consent: e.target.checked }))}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
-              />
-              <span className="text-xs text-surface-700 leading-relaxed">
-                <span className="font-bold text-surface-900">Data-privacy consent * — </span>I
-                confirm the guest consented to the collection of their name, contact, and facial
-                photos for gate access and campus security (Data Privacy Act of 2012, RA 10173).
-                Registration cannot proceed without it.
-              </span>
-            </label>
+            {/* Body */}
+            <div className="flex-1 space-y-6 overflow-y-auto bg-[#f7fafe] px-6 py-6">
+              {/* STEP 1: PHOTOS */}
+              {guestStep === 1 && (
+                <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                  <div className="mb-5 flex items-start justify-between gap-4">
+                    <div>
+                      <h3 className="flex items-center gap-2 text-[17px] font-semibold text-surface-900">
+                        <Camera className="h-4 w-4 text-primary-600" />
+                        Guest Photos
+                      </h3>
+                      <p className="mt-1 text-[13px] font-medium text-surface-500">
+                        Capture face photos from 5 angles to ensure high biometric accuracy at the
+                        kiosk.
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        guestPhotoCount > 0
+                          ? "border border-green-200 bg-green-50 text-green-700"
+                          : "bg-surface-100 text-surface-600"
+                      }`}
+                    >
+                      {guestPhotoCount}/{MAX_EDIT_PHOTOS} captured
+                    </span>
+                  </div>
 
-            <div className="p-6 border-t border-surface-100 flex justify-end gap-2">
-              <button
-                onClick={closeGuestModal}
-                className="px-4 py-2.5 bg-white border border-surface-200 hover:bg-surface-50 text-surface-700 rounded-xl text-sm font-bold transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={saveGuest}
-                disabled={guestSaving || !guestForm.consent}
-                className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-50 flex items-center gap-2 cursor-pointer"
-              >
-                {guestSaving ? "Registering..." : "Register Guest"}
-              </button>
+                  <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
+                    {guestPhotos.map((photo, index) => {
+                      const isFilled = photo.preview !== null;
+                      return (
+                        <div key={index} className="flex flex-col items-center">
+                          <div
+                            className={`flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border-2 ${
+                              isFilled
+                                ? "border-green-500/50 bg-green-500/5"
+                                : "border-dashed border-surface-300 bg-surface-50"
+                            }`}
+                          >
+                            {photo.preview ? (
+                              <img
+                                src={photo.preview}
+                                alt={`${EDIT_PHOTO_LABELS[index]} photo`}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="p-2 text-center">
+                                <Camera className="mx-auto mb-1 h-5 w-5 text-surface-300" />
+                                <p className="text-[11px] font-medium text-surface-500">
+                                  {EDIT_PHOTO_LABELS[index]}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="mt-2 flex items-center gap-2">
+                            {isFilled && guestFaceOk[index] === true ? (
+                              <>
+                                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                                <span className="text-xs font-bold text-green-700">
+                                  Face ready
+                                </span>
+                              </>
+                            ) : isFilled && guestFaceOk[index] === false ? (
+                              <>
+                                <AlertTriangle className="h-4 w-4 text-[#c0533f]" />
+                                <span className="text-xs font-bold text-[#b04a3c]">
+                                  No clear face
+                                </span>
+                              </>
+                            ) : isFilled ? (
+                              <>
+                                <CheckCircle2 className="h-4 w-4 text-surface-400" />
+                                <span className="text-xs font-bold text-surface-500">
+                                  Checking…
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="h-2 w-2 rounded-full bg-surface-300" />
+                                <span className="text-xs font-medium text-surface-500">Pending</span>
+                              </>
+                            )}
+                          </div>
+
+                          <div className="mt-2 flex flex-wrap justify-center gap-2">
+                            {isFilled ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void startGuestCamera(index)}
+                                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-surface-200 bg-white px-3 py-1.5 text-xs text-surface-700 transition-colors hover:bg-surface-50"
+                                >
+                                  <RefreshCw className="h-3 w-3" />
+                                  Retake
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openGuestUpload(index)}
+                                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-surface-200 bg-white px-3 py-1.5 text-xs text-surface-700 transition-colors hover:bg-surface-50"
+                                >
+                                  <ImageIcon className="h-3 w-3" />
+                                  Replace
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeGuestPhoto(index)}
+                                  className="flex cursor-pointer items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
+                                >
+                                  <X className="h-3 w-3" />
+                                  Remove
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => void startGuestCamera(index)}
+                                  className="flex cursor-pointer items-center gap-1 rounded-lg bg-primary-50 px-3 py-1.5 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100"
+                                >
+                                  <Camera className="h-3 w-3" />
+                                  Take
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openGuestUpload(index)}
+                                  className="flex cursor-pointer items-center gap-1 rounded-lg border border-surface-200 bg-white px-3 py-1.5 text-xs text-surface-700 transition-colors hover:bg-surface-50"
+                                >
+                                  <ImageIcon className="h-3 w-3" />
+                                  Upload
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-6 rounded-xl border border-[#d8e6fb] bg-[#f4f8ff] p-4">
+                    <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-primary-800">
+                      <Lightbulb className="h-4 w-4 text-primary-600" />
+                      For best face recognition accuracy:
+                    </p>
+                    <ul className="space-y-2 text-[12.5px] font-medium text-primary-700">
+                      <li>Take 5 photos from different angles.</li>
+                      <li>Use good light and keep shadows off the face.</li>
+                      <li>The guest looks at the camera with a neutral face.</li>
+                      <li>At least 1 photo is needed to go on.</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 2: INFORMATION */}
+              {guestStep === 2 && (
+                <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                  <div className="mb-6 border-b border-[#eef3fa] pb-5">
+                    <h3 className="flex items-center gap-2 text-[17px] font-semibold text-surface-900">
+                      <ClipboardList className="h-[18px] w-[18px] text-primary-600" />
+                      Guest Information
+                    </h3>
+                    <p className="mt-1 text-[13px] font-medium text-surface-500">
+                      One guest record, one form: the gate and this console ask for the same
+                      fields.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                    <div className="md:col-span-2">
+                      <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                        Full name <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={guestForm.name}
+                        onChange={(e) => setGuestForm((f) => ({ ...f, name: e.target.value }))}
+                        placeholder="e.g., Juan Dela Cruz"
+                        className="input-field"
+                      />
+                      <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">
+                        Write the name as it appears on the visitor&apos;s ID.
+                      </p>
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                        Purpose of visit <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={guestForm.purposeOther ? "Other" : guestForm.purpose}
+                        onChange={(value) =>
+                          setGuestForm((f) => ({
+                            ...f,
+                            purpose: value === "Other" ? "" : value,
+                            purposeOther: value === "Other",
+                          }))
+                        }
+                        options={[
+                          ...GUEST_PURPOSES.map((purpose) => ({ value: purpose, label: purpose })),
+                          { value: "Other", label: "Other…" },
+                        ]}
+                        placeholder="Select a reason…"
+                        ariaLabel="Purpose of visit"
+                      />
+                      {guestForm.purposeOther && (
+                        <input
+                          type="text"
+                          value={guestForm.purpose}
+                          onChange={(e) =>
+                            setGuestForm((f) => ({ ...f, purpose: e.target.value }))
+                          }
+                          placeholder="Write the reason for the visit"
+                          className="input-field mt-2"
+                        />
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                        Contact number{" "}
+                        <span className="font-medium text-surface-400">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={guestForm.contact}
+                        onChange={(e) => setGuestForm((f) => ({ ...f, contact: e.target.value }))}
+                        placeholder="e.g., 0917-123-4567"
+                        className="input-field"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                        Host / Person to visit{" "}
+                        <span className="font-medium text-surface-400">(optional)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={guestForm.host_name}
+                        onChange={(e) => setGuestForm((f) => ({ ...f, host_name: e.target.value }))}
+                        placeholder="e.g., Prof. Cruz, Registrar"
+                        className="input-field"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                        Pass is good for
+                      </label>
+                      <Select
+                        value={guestForm.duration}
+                        onChange={(value) => setGuestForm((f) => ({ ...f, duration: value }))}
+                        options={PASS_DURATIONS}
+                        placeholder="Select a pass length…"
+                        ariaLabel="Pass length"
+                      />
+                      {guestForm.duration === "custom" && (
+                        <input
+                          type="datetime-local"
+                          value={guestForm.valid_until}
+                          onChange={(e) =>
+                            setGuestForm((f) => ({ ...f, valid_until: e.target.value }))
+                          }
+                          className="input-field mt-2"
+                        />
+                      )}
+                      <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">
+                        The pass stops working at this time. The kiosk denies an expired pass.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 3: REVIEW */}
+              {guestStep === 3 && (
+                <div className="space-y-5">
+                  <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                    <div className="mb-4 flex items-center justify-between border-b border-[#eef3fa] pb-3">
+                      <h3 className="flex items-center gap-2 text-[15px] font-semibold text-surface-900">
+                        <ClipboardList className="h-4 w-4 text-primary-600" />
+                        Review Guest Details
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setGuestStep(2)}
+                        className="cursor-pointer text-xs font-semibold text-primary-600 hover:underline"
+                      >
+                        Edit info
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">
+                          Full Name
+                        </span>
+                        <span className="text-base font-semibold text-surface-900">
+                          {guestForm.name || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">
+                          Purpose of Visit
+                        </span>
+                        <span className="font-semibold text-primary-700">
+                          {guestForm.purpose || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">Contact</span>
+                        <span className="font-mono font-semibold text-surface-900">
+                          {guestForm.contact || "Not provided"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">Host</span>
+                        <span className="font-semibold text-surface-900">
+                          {guestForm.host_name || "—"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">
+                          Valid until
+                        </span>
+                        <span className="font-semibold text-surface-900">
+                          {(() => {
+                            const iso = durationToIso(guestForm.duration, guestForm.valid_until);
+                            if (!iso) return "Pick a custom time";
+                            return new Date(iso).toLocaleString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            });
+                          })()}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">
+                          Visitor Type
+                        </span>
+                        <span className="font-semibold text-surface-800">Guest</span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-medium text-surface-500">
+                          Policy Check
+                        </span>
+                        <span className="font-medium text-surface-800">Face, QR or pass</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                    <div className="mb-4 flex items-center justify-between border-b border-[#eef3fa] pb-3">
+                      <h3 className="flex items-center gap-2 text-[15px] font-semibold text-surface-900">
+                        <Camera className="h-4 w-4 text-primary-600" />
+                        Biometric Photos ({guestPhotoCount}/{MAX_EDIT_PHOTOS})
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setGuestStep(1)}
+                        className="cursor-pointer text-xs font-semibold text-primary-600 hover:underline"
+                      >
+                        Edit photos
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+                      {guestPhotos.map((photo, index) => (
+                        <div key={index} className="text-center">
+                          <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border-2 border-[#e2eaf6] bg-[#f7fafe]">
+                            {photo.preview ? (
+                              <img
+                                src={photo.preview}
+                                alt={`${EDIT_PHOTO_LABELS[index]} photo`}
+                                className="h-full w-full object-contain p-0.5"
+                              />
+                            ) : (
+                              <span className="text-xs font-medium text-surface-400">
+                                Not taken
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2 flex items-center justify-center gap-1">
+                            {photo.preview ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                            ) : (
+                              <span className="h-2 w-2 rounded-full bg-surface-300" />
+                            )}
+                            <span className="text-xs font-semibold text-surface-700">
+                              {EDIT_PHOTO_LABELS[index]}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={guestForm.consent}
+                        onChange={(e) => setGuestForm((f) => ({ ...f, consent: e.target.checked }))}
+                        className="mt-1 h-4 w-4 shrink-0 accent-emerald-600"
+                      />
+                      <span className="text-sm leading-relaxed text-surface-700">
+                        <span className="font-semibold text-surface-900">
+                          Data-privacy consent * —{" "}
+                        </span>
+                        I have informed the guest and obtained their consent to collect their name,
+                        contact details, and facial photos for gate access and campus security, in
+                        line with the Data Privacy Act of 2012 (RA 10173). Registration cannot
+                        proceed without it.
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+                    <p className="text-xs font-medium text-emerald-800">
+                      All steps completed. Submitting will register the guest and send the pass to
+                      the gate terminal.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between gap-3 border-t border-[#eef3fa] bg-white px-6 py-4">
+              {guestStep > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setGuestStep((s) => (s - 1) as 1 | 2 | 3)}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl border border-surface-200 bg-white px-5 py-2.5 text-sm font-semibold text-surface-700 transition-colors hover:bg-surface-50"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={closeGuestModal}
+                  className="cursor-pointer rounded-xl border border-surface-200 bg-white px-5 py-2.5 text-sm font-semibold text-surface-700 transition-colors hover:bg-surface-50"
+                >
+                  Cancel
+                </button>
+              )}
+
+              {guestStep === 1 && (
+                <button
+                  type="button"
+                  disabled={guestPhotoCount === 0}
+                  onClick={() => setGuestStep(2)}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next: Guest Info
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+              {guestStep === 2 && (
+                <button
+                  type="button"
+                  disabled={!guestForm.name.trim() || !guestForm.purpose.trim()}
+                  onClick={() => setGuestStep(3)}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next: Review
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              )}
+              {guestStep === 3 && (
+                <button
+                  type="button"
+                  disabled={guestSaving || !guestForm.consent}
+                  onClick={saveGuest}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {guestSaving ? (
+                    <>
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                      Registering…
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-4 w-4" />
+                      Confirm &amp; register ({guestPhotoCount} photo
+                      {guestPhotoCount === 1 ? "" : "s"})
+                    </>
+                  )}
+                </button>
+              )}
             </div>
           </div>
         </div>

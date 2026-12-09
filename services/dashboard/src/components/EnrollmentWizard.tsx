@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { getSupabase } from "@/lib/supabase";
 import { ensureFaceBoxDetector, detectFaceBoxes, paintFaceBoxOverlay } from "@/lib/faceBox";
 import { useToast } from "./ToastProvider";
+import Select from "./Select";
 import {
   Camera,
   Image as ImageIcon,
@@ -89,6 +90,10 @@ const COURSES = [
 
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
 const SECTIONS = ["A", "B", "C", "D"];
+
+const COURSE_OPTIONS = COURSES;
+const YEAR_OPTIONS = YEARS.map((value) => ({ value, label: value }));
+const SECTION_OPTIONS = SECTIONS.map((value) => ({ value, label: value }));
 
 interface EnrollmentWizardProps {
   open: boolean;
@@ -442,16 +447,18 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
             onClose();
           }}
         />
-        <div className="relative w-full max-w-4xl max-h-[90vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-[26px] border border-[#dbe6f7] bg-white shadow-[0_40px_90px_-40px_rgba(11,42,91,0.55)]">
           {/* Header + Stepper */}
-          <div className="p-6 border-b border-surface-100 bg-white z-10">
-            <div className="flex items-center justify-between mb-4">
+          <div className="z-10 border-b border-[#eef3fa] bg-white px-6 py-5 sm:px-8">
+            <div className="mb-4 flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-xl font-bold text-surface-900 flex items-center gap-2">
-                  <UserPlus className="w-6 h-6 text-primary-500" />
+                <h2 className="display-serif flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.01em] text-surface-900">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg border border-[#dbe6f7] bg-[#f4f8ff] text-primary-600">
+                    <UserPlus className="h-[18px] w-[18px]" />
+                  </span>
                   Enroll New Student
                 </h2>
-                <p className="text-xs font-medium text-surface-500 mt-0.5">
+                <p className="mt-1 text-[13px] font-medium text-surface-500">
                   {enrollStep === 1 && "Step 1 of 3: Capture Biometric Photos"}
                   {enrollStep === 2 && "Step 2 of 3: Student Information"}
                   {enrollStep === 3 && "Step 3 of 3: Review & Finalize Registration"}
@@ -548,10 +555,10 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
           </div>
 
           {/* Body */}
-          <div className="p-6 overflow-y-auto space-y-6 bg-surface-50/50 flex-1">
+          <div className="flex-1 space-y-6 overflow-y-auto bg-[#f7fafe] px-6 py-6 sm:px-8">
             {/* STEP 1: PHOTOS */}
             {enrollStep === 1 && (
-              <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm">
+              <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
                 <div className="flex items-center justify-between mb-5">
                   <div>
                     <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
@@ -716,21 +723,22 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
 
             {/* STEP 2: INFORMATION */}
             {enrollStep === 2 && (
-              <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm">
-                <div className="mb-5">
-                  <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
-                    <ClipboardList className="w-5 h-5 text-primary-500" />
+              <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
+                <div className="mb-6 border-b border-[#eef3fa] pb-5">
+                  <h3 className="flex items-center gap-2 text-[17px] font-semibold text-surface-900">
+                    <ClipboardList className="h-[18px] w-[18px] text-primary-600" />
                     Student Information
                   </h3>
-                  <p className="text-xs text-surface-500 mt-0.5">
-                    Enter official academic profile details for student verification.
+                  <p className="mt-1 text-[13px] font-medium text-surface-500">
+                    Enter the official academic details. The kiosk uses the name and the face
+                    photos to verify this student.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   <div className="md:col-span-2">
-                    <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                      Full Name *
+                    <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                      Full name <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -739,10 +747,13 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
                       placeholder="e.g., Juan Dela Cruz"
                       className="input-field"
                     />
+                    <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">
+                      Write the name as it appears on the school record.
+                    </p>
                   </div>
                   <div>
-                    <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                      Student ID
+                    <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                      Student ID <span className="font-medium text-surface-400">(optional)</span>
                     </label>
                     <input
                       type="text"
@@ -751,64 +762,50 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
                       placeholder="e.g., 2026-001"
                       className="input-field"
                     />
+                    <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">
+                      The kiosk reads this ID from the QR code on the school ID.
+                    </p>
                   </div>
                   <div>
-                    <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                      Course *
+                    <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                      Course <span className="text-red-500">*</span>
                     </label>
-                    <select
+                    <Select
                       value={form.course}
-                      onChange={(e) => handleInputChange("course", e.target.value)}
-                      className="input-field"
-                    >
-                      <option value="">Select course...</option>
-                      {COURSES.map((c) => (
-                        <option key={c.value} value={c.value}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(value) => handleInputChange("course", value)}
+                      options={COURSE_OPTIONS}
+                      placeholder="Select course…"
+                      ariaLabel="Course"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                      Year Level
+                    <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                      Year level <span className="font-medium text-surface-400">(optional)</span>
                     </label>
-                    <select
+                    <Select
                       value={form.year}
-                      onChange={(e) => handleInputChange("year", e.target.value)}
-                      className="input-field"
-                    >
-                      <option value="">Select year...</option>
-                      {YEARS.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(value) => handleInputChange("year", value)}
+                      options={YEAR_OPTIONS}
+                      placeholder="Select year…"
+                      ariaLabel="Year level"
+                    />
                   </div>
                   <div>
-                    <label className="block text-sm text-surface-700 mb-1.5 font-bold">
-                      Section
+                    <label className="mb-1.5 block text-[13px] font-semibold text-surface-700">
+                      Section <span className="font-medium text-surface-400">(optional)</span>
                     </label>
-                    <select
+                    <Select
                       value={form.section}
-                      onChange={(e) => handleInputChange("section", e.target.value)}
-                      className="input-field"
-                    >
-                      <option value="">Select section...</option>
-                      {SECTIONS.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(value) => handleInputChange("section", value)}
+                      options={SECTION_OPTIONS}
+                      placeholder="Select section…"
+                      ariaLabel="Section"
+                    />
                   </div>
                   {form.course && (
-                    <div className="md:col-span-2">
-                      <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-primary-50 border border-primary-100 text-xs font-bold text-primary-800">
-                        <CheckCircle2 className="w-4 h-4 text-primary-600 shrink-0" />
-                        Course {form.course} recorded — kiosk grants on face match
-                      </div>
+                    <div className="flex items-center gap-2 rounded-xl border border-[#d8e6fb] bg-[#f4f8ff] px-4 py-3 text-[12.5px] font-semibold text-primary-800 md:col-span-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-primary-600" />
+                      Course {form.course} recorded — the kiosk grants entry on a face match.
                     </div>
                   )}
                 </div>
@@ -817,7 +814,7 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
 
             {/* STEP 3: REVIEW */}
             {enrollStep === 3 && (
-              <div className="bg-white rounded-2xl p-6 border border-surface-200 shadow-sm">
+              <div className="rounded-2xl border border-[#e2eaf6] bg-white p-6 sm:p-7">
                 <div className="mb-5">
                   <h3 className="text-lg font-bold text-surface-900 flex items-center gap-2">
                     <CheckCircle2 className="w-5 h-5 text-primary-500" />
@@ -883,7 +880,7 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
           </div>
 
           {/* Footer */}
-          <div className="p-6 border-t border-surface-100 bg-white flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3 border-t border-[#eef3fa] bg-white px-6 py-4 sm:px-8">
             {enrollStep > 1 ? (
               <button
                 type="button"

@@ -25,14 +25,60 @@ const MODEL_URL =
 let detector: FaceDetector | null = null;
 let loading = false;
 
+/**
+ * MediaPipe writes its own log lines through console.error, for example
+ * "INFO: Created TensorFlow Lite XNNPACK delegate for CPU." The Next.js dev
+ * overlay counts each one as a page error, so the console shows a red badge
+ * for a message that is not a failure. Drop only these known lines, and pass
+ * every other message through unchanged.
+ */
+const TF_NOISE =
+  /TensorFlow Lite|XNNPACK|inference_feedback_manager|gl_context|Graph successfully started/;
+
+/** Mute the known MediaPipe lines until the returned function is called. */
+function muteTfNoise(): () => void {
+  const realError = console.error;
+  const realWarn = console.warn;
+  const keep =
+    (real: (...data: unknown[]) => void) =>
+    (...data: unknown[]) => {
+      if (typeof data[0] === "string" && TF_NOISE.test(data[0])) return;
+      real(...data);
+    };
+  console.error = keep(realError) as typeof console.error;
+  console.warn = keep(realWarn) as typeof console.warn;
+  return () => {
+    console.error = realError;
+    console.warn = realWarn;
+  };
+}
+
+function quietly<T>(run: () => T): T {
+  const restore = muteTfNoise();
+  try {
+    return run();
+  } finally {
+    restore();
+  }
+}
+
+async function quietlyAsync<T>(run: () => Promise<T>): Promise<T> {
+  const restore = muteTfNoise();
+  try {
+    return await run();
+  } finally {
+    restore();
+  }
+}
+
 /** Lazily load the detector (safe to call on every frame — resolves fast after init). */
 export async function ensureFaceBoxDetector(): Promise<boolean> {
   if (detector) return true;
   if (loading) return false;
   loading = true;
   try {
-    const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-    detector = await FaceDetector.createFromModelPath(vision, MODEL_URL);
+    const vision = await quietlyAsync(() => FilesetResolver.forVisionTasks(WASM_URL));
+    detector = await quietlyAsync(() => FaceDetector.createFromModelPath(vision, MODEL_URL));
     loading = false;
     return true;
   } catch (err) {
@@ -44,10 +90,11 @@ export async function ensureFaceBoxDetector(): Promise<boolean> {
 
 /** Detect faces in a live video element. Returns [] when not ready — never throws. */
 export function detectFaceBoxes(video: HTMLVideoElement): FaceBox[] {
-  if (!detector) return [];
+  const det = detector;
+  if (!det) return [];
   if (video.readyState < 2 || video.videoWidth === 0) return [];
   try {
-    const result = detector.detectForVideo(video, performance.now());
+    const result = quietly(() => det.detectForVideo(video, performance.now()));
     const dets = result.detections ?? [];
     return dets.map((det) => {
       const box = det.boundingBox!;
@@ -71,12 +118,13 @@ export function detectFaceBoxes(video: HTMLVideoElement): FaceBox[] {
  * Used to tell the guard whether the photo is usable before saving.
  */
 export function detectFacesInImage(source: HTMLCanvasElement | HTMLImageElement): FaceBox[] {
-  if (!detector) return [];
+  const det = detector;
+  if (!det) return [];
   const width = source instanceof HTMLCanvasElement ? source.width : source.naturalWidth;
   const height = source instanceof HTMLCanvasElement ? source.height : source.naturalHeight;
   if (!width || !height) return [];
   try {
-    const result = detector.detect(source);
+    const result = quietly(() => det.detect(source));
     return (result.detections ?? []).map((det) => {
       const box = det.boundingBox!;
       return {
