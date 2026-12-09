@@ -1565,6 +1565,8 @@ export default function KioskPage() {
   function handleRetakeUniform() {
     const lockedId = lockedRef.current;
     if (!lockedId) return;
+    // A guest has no uniform to retake, and the button is not shown for one.
+    if (lockedId.isGuest) return;
     // Allowed after a refusal, and also on the PASS card, so a demo can run the
     // uniform step again without sending the student back to be recognised.
     const stage = flowStepRef.current;
@@ -1649,7 +1651,11 @@ export default function KioskPage() {
       uniform: detail,
     };
     setSlotPhaseAt(0, "confirmed");
-    setStatusMessage(`${lockedId.name} — uniform OK. Press Open Gate.`);
+    setStatusMessage(
+      lockedId.isGuest
+        ? `${lockedId.name} — guest pass OK. Press Open Gate.`
+        : `${lockedId.name} — uniform OK. Press Open Gate.`,
+    );
     setScanStep("done");
     // No sound here on purpose: a pass is not an entry. The welcome plays when
     // the operator presses Open gate (handleOpenGate), so the gate opening and
@@ -3644,17 +3650,17 @@ export default function KioskPage() {
               onClick={handleNext}
               className="inline-flex items-center gap-2 rounded-2xl bg-blue-600 px-6 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-white shadow-xl active:scale-95 transition-transform cursor-pointer"
             >
-              Next: uniform
+              {lockedRef.current?.isGuest ? "Next: check pass" : "Next: uniform"}
               <ArrowRight className="w-5 h-5" />
             </button>
           )}
           {flowStep === "checkingUniform" && (
             <p className="inline-flex items-center gap-2 rounded-2xl bg-amber-100/95 px-5 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-amber-800 shadow-xl backdrop-blur-md animate-pulse">
               <RefreshCw className="w-5 h-5 animate-spin" />
-              Reading uniform…
+              {lockedRef.current?.isGuest ? "Checking guest pass…" : "Reading uniform…"}
             </p>
           )}
-          {flowStep === "uniformPass" && (
+          {flowStep === "uniformPass" && !lockedRef.current?.isGuest && (
             <button
               onClick={handleRetakeUniform}
               className="inline-flex items-center gap-2 rounded-2xl border-2 border-white/60 bg-white/95 px-4 py-3 text-sm sm:text-base font-black uppercase tracking-wider text-surface-700 shadow-xl backdrop-blur-md active:scale-95 transition-transform cursor-pointer"
