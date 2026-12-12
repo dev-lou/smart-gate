@@ -42,14 +42,40 @@ export function encodeStudentQr(studentId: string): string {
   return `${QR_PREFIX}${studentId.trim()}`;
 }
 
-/** Extract a student ID from a decoded payload, or null if it is not ours. */
+/** The shape of a student ID: letters, digits, dashes, no spaces. */
+const ID_SHAPE = /^[A-Z0-9][A-Z0-9._-]{2,31}$/;
+
+/**
+ * Extract a student ID from a decoded payload, or null if it is not ours.
+ *
+ * Three shapes are accepted, because the code in a student's hand may come
+ * from this console, from the printer that made the printed ID, or from a
+ * sheet of labels:
+ *
+ *   SG1:ISUFST-2026-00042   the code this console prints
+ *   ISUFST-2026-00042       a bare student ID
+ *   https://…/ISUFST-2026-00042   a link that ends in the student ID
+ *
+ * A code with no digit in it, or with spaces, is refused, so a menu code, a
+ * vCard or a plain web link cannot be taken for a student. The kiosk still
+ * checks the ID against the records, so a wrong match shows "not enrolled".
+ */
 export function parseQrPayload(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const text = raw.trim();
   if (!text || text.length > MAX_QR_LENGTH) return null;
-  if (!text.toUpperCase().startsWith(QR_PREFIX)) return null;
-  const id = text.slice(QR_PREFIX.length).trim();
-  if (!id || id.length > MAX_QR_LENGTH - QR_PREFIX.length) return null;
+
+  if (text.toUpperCase().startsWith(QR_PREFIX)) {
+    const id = text.slice(QR_PREFIX.length).trim();
+    if (!id || id.length > MAX_QR_LENGTH - QR_PREFIX.length) return null;
+    return id;
+  }
+
+  const candidate = /^https?:\/\//i.test(text)
+    ? (text.split(/[?#]/)[0].split("/").filter(Boolean).pop() ?? "")
+    : text;
+  const id = candidate.trim().toUpperCase();
+  if (!ID_SHAPE.test(id) || !/\d/.test(id)) return null;
   return id;
 }
 

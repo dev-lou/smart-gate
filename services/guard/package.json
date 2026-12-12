@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@mediapipe/tasks-vision": "0.10.18",
     "@smart-gate/tokens": "workspace:^",
     "@supabase/supabase-js": "^2.39.0",

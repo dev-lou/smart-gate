@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { useToast } from "@/components/ToastProvider";
 import { FormSkeleton } from "@/components/Skeleton";
-import { Settings, Save, CheckCircle2, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import Button from "@/components/ui/Button";
+import Switch from "@/components/ui/Switch";
+import { Save, ShieldCheck, SlidersHorizontal, Clock3 } from "lucide-react";
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -28,39 +30,39 @@ const SETTING_META: Record<
   }
 > = {
   school_name: {
-    label: "School Name (Branding)",
+    label: "School name",
     type: "text",
     description:
-      "Institution name shown in navbars & titles across all apps — dashboard, guard, and kiosk.",
+      "Shown in the navigation of every app — dashboard, guard station and kiosk.",
   },
   school_initials: {
-    label: "School Initials (Logo Badge)",
+    label: "School initials",
     type: "text",
     description:
-      "Short initials shown in the logo badge everywhere, and spoken in the kiosk welcome message (e.g., ISUFST).",
+      "The short badge on the logo, and the name the kiosk speaks in its welcome message.",
   },
   face_recognition_threshold: {
-    label: "Face Match Threshold",
+    label: "Face match threshold",
     type: "number",
     description:
-      "Minimum cosine similarity (0-1) the kiosk needs before it accepts a face. Higher = stricter (fewer false accepts, more false rejects); lower = more permissive. The kiosk enforces a 0.50 floor and cannot go below it; the current value is 0.68. A 3-second averaged read window plus a clear margin over the next-closest profile also have to agree, so a stranger is shown as Unknown instead of a wrong name.",
+      "The minimum cosine similarity before the kiosk accepts a face. Higher is stricter: fewer false accepts, more false rejects. The kiosk holds a 0.50 floor and refuses to go below it.",
     min: 0.5,
     max: 0.9,
     step: 0.01,
   },
   sync_interval_minutes: {
-    label: "Kiosk Sync Interval (minutes)",
+    label: "Sync interval",
     type: "number",
-    description: "How often each kiosk refreshes students & settings from the cloud.",
+    description: "How often each kiosk refreshes students and settings from the cloud.",
     min: 5,
     max: 1440,
     step: 5,
   },
   voice_enabled: {
-    label: "Voice Announcements",
+    label: "Voice announcements",
     type: "boolean",
     description:
-      'Kiosk audio: welcome chime + "Welcome to <initials>" on grant, denial and override cues.',
+      "The kiosk plays a welcome chime and speaks the school name on a grant, a denial and an override.",
   },
 };
 
@@ -81,13 +83,32 @@ const RETIRED_KEYS = new Set([
 /** Keys from the retired uniform, YOLO and fingerprint models. */
 const RETIRED_KEY_RE = /^(uniform_|yolo_|fingerprint_)|_uniform|^gate_open_duration$/;
 
-/**
- * Values used when a known key has no row yet. Without this the page only
- * renders rows that already exist, so a setting the operator has never saved
- * (and which RLS stops a script from seeding) is invisible and cannot be
- * turned on at all.
- */
 const SETTING_DEFAULTS: Record<string, string> = {};
+
+/** Which panel each setting sits in. */
+const SECTIONS: { title: string; icon: typeof SlidersHorizontal; keys: string[] }[] = [
+  {
+    title: "Recognition",
+    icon: SlidersHorizontal,
+    keys: ["face_recognition_threshold", "voice_enabled"],
+  },
+  {
+    title: "Identity",
+    icon: ShieldCheck,
+    keys: ["school_name", "school_initials"],
+  },
+  {
+    title: "Sync",
+    icon: Clock3,
+    keys: ["sync_interval_minutes"],
+  },
+];
+
+function unitFor(key: string) {
+  if (key === "sync_interval_minutes") return "minutes";
+  if (key === "face_recognition_threshold") return "0.50 – 0.90";
+  return "";
+}
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -95,6 +116,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<Setting[]>([]);
+  const [dirty, setDirty] = useState(false);
 
   const loadAll = useCallback(async () => {
     const supabase = getSupabase();
@@ -118,9 +140,7 @@ export default function SettingsPage() {
       );
       const extras = rows.filter(
         (r) =>
-          !KNOWN_KEYS.includes(r.key) &&
-          !RETIRED_KEYS.has(r.key) &&
-          !RETIRED_KEY_RE.test(r.key),
+          !KNOWN_KEYS.includes(r.key) && !RETIRED_KEYS.has(r.key) && !RETIRED_KEY_RE.test(r.key),
       );
       setSettings([...known, ...extras]);
     }
@@ -143,8 +163,6 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ─── System settings ─────────────────────────────────
-
   const knownSettings = useMemo(
     () => settings.filter((s) => KNOWN_KEYS.includes(s.key)),
     [settings],
@@ -152,13 +170,21 @@ export default function SettingsPage() {
   const orphanKeys = useMemo(() => settings.filter((s) => !KNOWN_KEYS.includes(s.key)), [settings]);
 
   function updateSetting(key: string, value: string) {
+    setDirty(true);
     setSettings((prev) => prev.map((s) => (s.key === key ? { ...s, value } : s)));
+  }
+
+  function byKey(key: string) {
+    return knownSettings.find((s) => s.key === key) ?? null;
   }
 
   async function saveSettings() {
     setSaving(true);
     const supabase = getSupabase();
-    if (!supabase) return;
+    if (!supabase) {
+      setSaving(false);
+      return;
+    }
 
     const updates = knownSettings.map((s) => ({ key: s.key, value: s.value }));
     const { error } = await supabase.from("system_settings").upsert(updates, {
@@ -167,114 +193,127 @@ export default function SettingsPage() {
     if (error) {
       pushToast("error", error.message);
     } else {
-      pushToast("success", "System settings saved — kiosks pick this up on their next sync");
+      setDirty(false);
+      pushToast("success", "Settings saved — every kiosk picks this up on its next sync");
     }
     setSaving(false);
   }
 
-  // ─── Render ──────────────────────────────────────────
-
   return (
     <div>
-      {/* Header */}
       <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="page-kicker">System</p>
           <h1 className="page-title">Settings</h1>
-          <p className="page-sub">
-            Recognition tuning, entry policy and sync
-          </p>
+          <p className="page-sub">Recognition tuning, identity and sync.</p>
         </div>
-        <button
-          onClick={saveSettings}
-          disabled={saving}
-          className="btn-primary text-sm flex items-center gap-2 disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? "Saving..." : "Save Settings"}
-        </button>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+            {dirty ? "Unsaved changes" : "Everything saved"}
+          </span>
+          <Button
+            variant="primary"
+            data-assist="settings-save"
+            icon={<Save className="h-4 w-4" />}
+            onClick={() => void saveSettings()}
+            disabled={saving || !dirty}
+          >
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
       </div>
 
       {loading ? (
         <FormSkeleton sections={3} />
       ) : (
-        <div className="space-y-8">
-          {/* ─── 1. Recognition & entry ─── */}
-          <section className="panel">
-            <div className="panel-head">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-primary-600" />
-              <h2 className="panel-title">Recognition &amp; entry</h2>
-              <p className="panel-note">Read by every kiosk on sync</p>
-            </div>
-            <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {knownSettings.map((setting) => {
-                const meta = SETTING_META[setting.key];
-                if (meta.type === "boolean") {
-                  const enabled = setting.value === "true";
-                  return (
-                    <div key={setting.key} className="flex items-center justify-between gap-4">
-                      <div>
-                        <p className="font-bold text-surface-900 text-sm">{meta.label}</p>
-                        <p className="text-xs text-surface-500 font-medium mt-0.5">
-                          {meta.description}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => updateSetting(setting.key, enabled ? "false" : "true")}
-                        className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
-                          enabled ? "bg-green-600" : "bg-surface-300"
-                        }`}
-                        aria-label={meta.label}
-                      >
-                        <span
-                          className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow transition-all ${
-                            enabled ? "left-[22px]" : "left-0.5"
-                          }`}
-                        />
-                      </button>
-                    </div>
-                  );
-                }
-                return (
-                  <div key={setting.key}>
-                    <label className="block font-bold text-surface-900 text-sm mb-1">
-                      {meta.label}
-                    </label>
-                    <p className="text-xs text-surface-500 font-medium mb-3">{meta.description}</p>
-                    <input
-                      type={meta.type === "number" ? "number" : "text"}
-                      value={setting.value}
-                      min={meta.min}
-                      max={meta.max}
-                      step={meta.step}
-                      onChange={(e) => updateSetting(setting.key, e.target.value)}
-                      className="w-full px-4 py-3 bg-surface-50 border border-surface-200 rounded-xl text-surface-900 font-medium focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-colors"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+        <div className="space-y-6">
+          {SECTIONS.map((section) => {
+            const rows = section.keys.map(byKey).filter(Boolean) as Setting[];
+            if (rows.length === 0) return null;
+            return (
+              <section key={section.title} className="panel">
+                <div className="panel-head">
+                  <section.icon className="h-3.5 w-3.5 text-primary-600" />
+                  <h2 className="panel-title">{section.title}</h2>
+                  <p className="panel-note">Read by the kiosk on sync</p>
+                </div>
+                <div className="px-5 sm:px-6">
+                  {rows.map((setting) => {
+                    const meta = SETTING_META[setting.key];
+                    if (!meta) return null;
+                    const unit = unitFor(setting.key);
 
-          {/* ─── 4. Advanced (non-editable) ─── */}
+                    if (meta.type === "boolean") {
+                      return (
+                        <div key={setting.key} className="form-row">
+                          <div>
+                            <p className="form-row-label">{meta.label}</p>
+                            <p className="form-row-hint">{meta.description}</p>
+                          </div>
+                          <div className="flex items-center">
+                            <Switch
+                              checked={setting.value === "true"}
+                              onCheckedChange={(next) =>
+                                updateSetting(setting.key, next ? "true" : "false")
+                              }
+                              label={setting.value === "true" ? "On" : "Off"}
+                            />
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div key={setting.key} className="form-row">
+                        <div>
+                          <label className="form-row-label" htmlFor={setting.key}>
+                            {meta.label}
+                          </label>
+                          <p className="form-row-hint">{meta.description}</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <input
+                            id={setting.key}
+                            type={meta.type === "number" ? "number" : "text"}
+                            value={setting.value}
+                            min={meta.min}
+                            max={meta.max}
+                            step={meta.step}
+                            onChange={(event) => updateSetting(setting.key, event.target.value)}
+                            className="form-input max-w-[240px]"
+                          />
+                          {unit && (
+                            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                              {unit}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+
           {orphanKeys.length > 0 && (
             <section className="panel">
               <div className="panel-head">
-                <ShieldCheck className="h-3.5 w-3.5 text-surface-500" />
-                <h2 className="panel-title">Managed internally</h2>
+                <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
+                <h2 className="panel-title">Managed by the system</h2>
               </div>
-              <div className="p-6">
-                <p className="text-sm text-surface-500 font-medium mb-4">
-                  These settings are managed automatically by the system and shouldn't be edited
-                  here.
+              <div className="p-5 sm:p-6">
+                <p className="mb-4 max-w-prose text-[13px] font-medium leading-relaxed text-slate-500">
+                  These keys are written by the apps themselves. They are listed so the table is
+                  not a mystery, but they are not edited here.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {orphanKeys.map((s) => (
+                  {orphanKeys.map((orphan) => (
                     <span
-                      key={s.key}
-                      className="px-3 py-1.5 rounded-xl bg-surface-50 border border-surface-200 text-xs font-mono font-semibold text-surface-600"
+                      key={orphan.key}
+                      className="rounded-md border border-[#e3eaf5] bg-[#f8fafd] px-2 py-1 font-mono text-[10.5px] font-semibold text-slate-600"
                     >
-                      {s.key}
+                      {orphan.key}
                     </span>
                   ))}
                 </div>
@@ -282,20 +321,41 @@ export default function SettingsPage() {
             </section>
           )}
 
-          {/* ─── System info ─── */}
           <section className="panel">
             <div className="panel-head">
-              <Settings className="h-3.5 w-3.5 text-surface-500" />
-              <h2 className="panel-title">Deployment info</h2>
+              <Clock3 className="h-3.5 w-3.5 text-slate-500" />
+              <h2 className="panel-title">How a change reaches the gate</h2>
             </div>
-            <div className="p-6 flex flex-wrap gap-3">
-              <div className="px-4 py-3 rounded-xl bg-surface-50 border border-surface-200 text-xs font-semibold text-surface-600 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-green-600" />
-                AI Models: face and QR on the kiosk
+            <div className="px-5 sm:px-6">
+              <div className="form-row">
+                <div>
+                  <p className="form-row-label">Delivery</p>
+                  <p className="form-row-hint">
+                    A save writes to the cloud. The kiosk reads the new values on its next sync,
+                    or at once when the operator presses Force sync on the tablet.
+                  </p>
+                </div>
+                <div className="flex items-center">
+                  <span className="state-badge">
+                    <i />
+                    Cloud first, tablet second
+                  </span>
+                </div>
               </div>
-              <div className="px-4 py-3 rounded-xl bg-surface-50 border border-surface-200 text-xs font-semibold text-surface-600 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-green-600" />
-                Changes reach kiosks on their next sync (default 60 min) or Force Sync
+              <div className="form-row">
+                <div>
+                  <p className="form-row-label">Works without internet</p>
+                  <p className="form-row-hint">
+                    The kiosk keeps its last settings and records on the tablet. A save made while
+                    a kiosk is offline arrives when that kiosk reconnects.
+                  </p>
+                </div>
+                <div className="flex items-center">
+                  <span className="state-badge" data-tone="warn">
+                    <i />
+                    Waits in the queue
+                  </span>
+                </div>
               </div>
             </div>
           </section>

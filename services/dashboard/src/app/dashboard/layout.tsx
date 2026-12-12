@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { ToastProvider } from "@/components/ToastProvider";
-import { Skeleton } from "@/components/Skeleton";
+import CommandPalette, { type PaletteCommand } from "@/components/CommandPalette";
+import Assistant from "@/components/Assistant";
 import {
   LayoutDashboard,
   Users,
@@ -13,21 +14,34 @@ import {
   Activity,
   Settings,
   LogOut,
-  ShieldCheck,
   MonitorSmartphone,
   UserRoundCog,
   Menu,
   X,
+  Search,
   ArrowUpRight,
 } from "lucide-react";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/students", label: "Students", icon: Users },
-  { href: "/dashboard/logs", label: "Access Logs", icon: ClipboardList },
-  { href: "/dashboard/health", label: "Kiosk Health", icon: Activity },
-  { href: "/dashboard/settings", label: "Settings", icon: Settings },
+const NAV_GROUPS = [
+  {
+    label: "Workspace",
+    items: [
+      { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+      { href: "/dashboard/students", label: "People", icon: Users },
+      { href: "/dashboard/logs", label: "Access logs", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "Station",
+    items: [{ href: "/dashboard/health", label: "Kiosk health", icon: Activity }],
+  },
+  {
+    label: "System",
+    items: [{ href: "/dashboard/settings", label: "Settings", icon: Settings }],
+  },
 ];
+
+const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 // The station apps run on fixed ports in development and on their own deployed
 // origins in production. Override either one with NEXT_PUBLIC_GUARD_URL /
@@ -40,45 +54,43 @@ const KIOSK_URL =
   process.env.NEXT_PUBLIC_KIOSK_URL ||
   (IS_DEV ? "http://localhost:3002" : "https://smart-gate-kiosk.vercel.app");
 
-type StationKey = "guard" | "kiosk";
-
-const STATIONS: {
-  key: StationKey;
-  label: string;
-  icon: typeof UserRoundCog;
-  href: string;
-  port: string;
-}[] = [
-  { key: "guard", label: "Guard Station", icon: UserRoundCog, href: GUARD_URL, port: "3001" },
+const STATIONS = [
+  { key: "guard", label: "Guard station", icon: UserRoundCog, href: GUARD_URL, port: "3001" },
   { key: "kiosk", label: "Kiosk", icon: MonitorSmartphone, href: KIOSK_URL, port: "3002" },
 ];
 
-const STATION_STORAGE_KEY = "smartgate.lastStation";
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-2 px-2.5 pt-5 pb-2">
-      <span className="text-[9.5px] font-black uppercase tracking-[0.18em] text-surface-500">
-        {children}
-      </span>
-      <span className="h-px flex-1 bg-gradient-to-r from-white/10 to-transparent" />
-    </div>
-  );
+/** The wall clock, in the same mono face as every gate timestamp. */
+function useClock() {
+  const [time, setTime] = useState("");
+  useEffect(() => {
+    const tick = () =>
+      setTime(
+        new Date().toLocaleTimeString(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: true,
+        }),
+      );
+    tick();
+    const id = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return time;
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const clock = useClock();
   const [user, setUser] = useState<{ email?: string } | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [schoolName, setSchoolName] = useState(
     "Iloilo State University of Fisheries Science and Technology",
   );
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  /** Which station app was opened last — highlighted in the rail. */
-  const [activeStation, setActiveStation] = useState<StationKey | null>(null);
+  const [railOpen, setRailOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Branding from system_settings — same source the kiosk syncs
+  // Branding from system_settings — the same source the kiosk syncs.
   useEffect(() => {
     const supabase = getSupabase();
     if (!supabase) return;
@@ -90,31 +102,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         for (const row of data) map[row.key] = row.value;
         if (map.school_name && map.school_name !== "Smart Academy") setSchoolName(map.school_name);
       } catch {
-        /* keep fallback */
+        /* keep the fallback name */
       }
     })();
   }, []);
-
-  // Remember the station the operator used last, so the rail still shows it
-  // after a reload instead of falling back to two anonymous links.
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STATION_STORAGE_KEY);
-      if (stored === "guard" || stored === "kiosk") setActiveStation(stored);
-    } catch {
-      /* storage can be blocked; not worth failing the layout */
-    }
-  }, []);
-
-  function markStation(key: StationKey) {
-    setActiveStation(key);
-    try {
-      window.localStorage.setItem(STATION_STORAGE_KEY, key);
-    } catch {
-      /* ignore */
-    }
-    setSidebarOpen(false);
-  }
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -152,50 +143,84 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     };
   }, [router]);
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     const supabase = getSupabase();
     if (supabase) await supabase.auth.signOut();
     router.push("/login");
-  };
+  }, [router]);
 
-  // The session check draws the real shell with placeholder content, so the
-  // rail and panel are already in place when the app appears.
+  // Close the mobile rail on every route change.
+  useEffect(() => {
+    setRailOpen(false);
+  }, [pathname]);
+
+  // ⌘K / Ctrl+K opens the palette from anywhere in the console.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const current = useMemo(() => {
+    const match = NAV_ITEMS.filter((item) => item.href !== "/dashboard").find((item) =>
+      pathname.startsWith(item.href),
+    );
+    if (match) return match.label;
+    return "Overview";
+  }, [pathname]);
+
+  const commands = useMemo<PaletteCommand[]>(
+    () => [
+      ...NAV_ITEMS.map((item) => ({
+        id: item.href,
+        label: `Go to ${item.label}`,
+        group: "Pages",
+        hint: item.href.replace("/dashboard", "") || "/",
+        icon: <item.icon className="h-4 w-4" />,
+        run: () => router.push(item.href),
+      })),
+      ...STATIONS.map((station) => ({
+        id: `station-${station.key}`,
+        label: `Open ${station.label}`,
+        group: "Stations",
+        hint: "New tab",
+        icon: <station.icon className="h-4 w-4" />,
+        run: () => window.open(station.href, "_blank", "noopener,noreferrer"),
+      })),
+      {
+        id: "sign-out",
+        label: "Sign out",
+        group: "Session",
+        hint: user?.email ?? "",
+        icon: <LogOut className="h-4 w-4" />,
+        run: () => void handleLogout(),
+      },
+    ],
+    [handleLogout, router, user?.email],
+  );
+
+  // The session check draws the shell it is about to use, so nothing jumps.
   if (authLoading) {
     return (
-      <div
-        className="min-h-screen bg-surface-950 flex"
-        role="status"
-        aria-label="Starting the dashboard"
-      >
-        <div className="hidden w-[272px] shrink-0 flex-col gap-3 p-4 lg:flex">
-          <div className="flex items-center gap-3">
-            <Skeleton className="h-11 w-11 rounded-2xl opacity-10" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-3.5 w-24 rounded-full opacity-10" />
-              <Skeleton className="h-2.5 w-16 rounded-full opacity-10" />
+      <div className="app-shell" role="status" aria-label="Starting the console">
+        <aside className="app-rail hidden lg:flex" />
+        <div className="app-workspace">
+          <header className="app-topbar" />
+          <div className="app-body">
+            <div className="app-main space-y-4">
+              <div className="skeleton h-3 w-32 rounded-full" />
+              <div className="skeleton h-8 w-64 rounded-lg" />
+              <div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="skeleton h-32 rounded-2xl" />
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="mt-6 space-y-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-9 w-full rounded-xl opacity-10" />
-            ))}
-          </div>
-          <div className="mt-auto">
-            <Skeleton className="h-14 w-full rounded-2xl opacity-10" />
-          </div>
-        </div>
-
-        <div className="paper relative flex-1 lg:rounded-l-[26px]">
-          <div className="h-16 border-b border-surface-200/60 bg-white/80 lg:rounded-tl-[26px]" />
-          <div className="p-4 sm:p-6 lg:p-8">
-            <Skeleton className="h-8 w-52 rounded-xl" />
-            <Skeleton className="mt-2 h-3.5 w-72 rounded-full" />
-            <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-28 rounded-2xl" />
-              ))}
-            </div>
-            <Skeleton className="mt-6 h-72 rounded-2xl" />
           </div>
         </div>
       </div>
@@ -204,229 +229,150 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-      {/* The dark rail is the page background, so the rounded white panel has
-          something to sit on rather than a hard square join. */}
-      <div className="h-[100dvh] overflow-hidden bg-surface-950 flex">
-        {/* ─── Mobile sidebar scrim ─── */}
-        {sidebarOpen && (
+      <div className="app-shell">
+        {railOpen && (
           <div
-            className="fixed inset-0 bg-surface-950/60 backdrop-blur-sm z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-40 bg-[#04122a]/60 lg:hidden"
+            onClick={() => setRailOpen(false)}
             aria-hidden="true"
           />
         )}
 
-        {/* ─── Sidebar (drawer on mobile, static on desktop) ─── */}
         <aside
-          className={`w-[272px] shrink-0 flex flex-col fixed lg:sticky top-0 h-screen z-50 transition-transform duration-300 lg:translate-x-0 text-surface-100 ${
-            sidebarOpen ? "translate-x-0" : "-translate-x-full"
+          className={`app-rail fixed inset-y-0 left-0 z-50 transition-transform duration-200 lg:sticky lg:top-0 lg:h-[100dvh] lg:translate-x-0 ${
+            railOpen ? "translate-x-0" : "-translate-x-full"
           }`}
-          style={{
-            background: "linear-gradient(178deg, #0b2a5b 0%, #0a2350 42%, #061735 100%)",
-          }}
         >
-          {/* A fine dot field and one gold keyline give the rail depth without
-              a blurred glow. */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            <div
-              className="absolute inset-0 opacity-70"
-              style={{
-                backgroundImage:
-                  "radial-gradient(circle at center, rgba(255,255,255,0.09) 1px, transparent 1.1px)",
-                backgroundSize: "18px 18px",
-              }}
-            />
-            <div className="absolute right-0 inset-y-0 w-px bg-white/10" />
+          <div className="rail-brand">
+            <span className="rail-logo">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="rail-wordmark block">Smart Gate</span>
+              <span className="rail-sub block">Admin console</span>
+            </span>
+            <button
+              type="button"
+              className="rail-icon-btn lg:hidden"
+              onClick={() => setRailOpen(false)}
+              aria-label="Close the menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
-          {/* Brand */}
-          <div className="relative px-4 pt-5 pb-1">
-            <div className="flex items-center gap-3">
-              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-white p-1 shadow-lg shadow-primary-950/50 ring-1 ring-white/20">
-                <img
-                  src="/isufst-logo.png"
-                  alt="ISUFST logo"
-                  className="h-full w-full object-contain"
-                />
+          <nav className="rail-nav" aria-label="Console">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.label}>
+                <p className="rail-label">{group.label}</p>
+                {group.items.map((item) => {
+                  const active =
+                    item.href === "/dashboard"
+                      ? pathname === "/dashboard"
+                      : pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className="nav-link"
+                      aria-current={active ? "page" : undefined}
+                    >
+                      <span className="nav-icon">
+                        <item.icon className="h-4 w-4" />
+                      </span>
+                      {item.label}
+                    </Link>
+                  );
+                })}
               </div>
-              <div className="min-w-0">
-                <h1 className="text-[15px] font-black tracking-tight text-white leading-tight">
-                  Smart Gate
-                </h1>
-                <p className="text-[9.5px] font-black uppercase tracking-[0.16em] text-primary-300/80">
-                  Admin Console
-                </p>
-              </div>
-              <button
-                onClick={() => setSidebarOpen(false)}
-                className="ml-auto shrink-0 rounded-lg p-1.5 text-surface-400 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
-                aria-label="Close menu"
+            ))}
+
+            <p className="rail-label">Open station</p>
+            {STATIONS.map((station) => (
+              <a
+                key={station.key}
+                href={station.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nav-link"
               >
-                <X className="w-5 h-5" />
+                <span className="nav-icon">
+                  <station.icon className="h-4 w-4" />
+                </span>
+                {station.label}
+                <span className="nav-tag">{IS_DEV ? station.port : <ArrowUpRight className="h-3 w-3" />}</span>
+              </a>
+            ))}
+          </nav>
+
+          <div className="rail-foot">
+            <div className="rail-user">
+              <span className="rail-avatar">{(user?.email || "A")[0].toUpperCase()}</span>
+              <span className="min-w-0 flex-1">
+                <span className="rail-email block" title={user?.email}>
+                  {user?.email}
+                </span>
+                <span className="rail-role block">Administrator</span>
+              </span>
+              <button
+                type="button"
+                className="rail-icon-btn"
+                onClick={() => void handleLogout()}
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut className="h-4 w-4" />
               </button>
             </div>
-            <p
-              className="mt-3 truncate text-[10px] font-bold uppercase tracking-[0.14em] text-surface-500"
-              title={schoolName}
-            >
+            <p className="rail-school" title={schoolName}>
               {schoolName}
             </p>
           </div>
-
-          {/* Nav */}
-          <nav className="relative flex-1 overflow-y-auto px-3 pb-2">
-            <SectionLabel>Main menu</SectionLabel>
-            {NAV_ITEMS.map((item) => {
-              const active =
-                item.href === "/dashboard"
-                  ? pathname === "/dashboard"
-                  : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setSidebarOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-bold transition-all cursor-pointer ${
-                    active
-                      ? "bg-white/[0.09] text-white ring-1 ring-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                      : "text-surface-400 hover:bg-white/[0.05] hover:text-surface-100"
-                  }`}
-                >
-                  {active && (
-                    <span className="absolute left-0 inset-y-2 w-[3px] rounded-full bg-primary-400" />
-                  )}
-                  <span
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors ${
-                      active
-                        ? "bg-primary-600 text-white shadow-md shadow-primary-950/60"
-                        : "bg-white/[0.04] text-surface-400 group-hover:text-white"
-                    }`}
-                  >
-                    <item.icon className="h-4 w-4" />
-                  </span>
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              );
-            })}
-
-            <SectionLabel>Stations</SectionLabel>
-            {STATIONS.map((station) => {
-              const selected = activeStation === station.key;
-              return (
-                <a
-                  key={station.key}
-                  href={station.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => markStation(station.key)}
-                  className={`group relative flex items-center gap-3 rounded-xl px-2.5 py-2 transition-all cursor-pointer ${
-                    selected
-                      ? "bg-white/[0.09] text-white ring-1 ring-white/10"
-                      : "text-surface-400 hover:bg-white/[0.05] hover:text-surface-100"
-                  }`}
-                >
-                  {selected && (
-                    <span className="absolute left-0 inset-y-2 w-[3px] rounded-full bg-emerald-400" />
-                  )}
-                  <span
-                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg transition-colors ${
-                      selected
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-white/[0.04] text-surface-400 group-hover:text-white"
-                    }`}
-                  >
-                    <station.icon className="h-4 w-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold">{station.label}</span>
-                    <span
-                      className={`block text-[10px] font-semibold ${
-                        selected ? "text-emerald-300/90" : "text-surface-500"
-                      }`}
-                    >
-                      {selected ? "Opened" : "Open in new tab"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-black tabular-nums text-surface-400 transition-colors group-hover:bg-white/10 group-hover:text-white">
-                    {IS_DEV ? (
-                      station.port
-                    ) : (
-                      <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-                    )}
-                  </span>
-                </a>
-              );
-            })}
-          </nav>
-
-          {/* User */}
-          <div className="relative p-3">
-            <div className="rounded-2xl bg-white/[0.04] p-2.5 ring-1 ring-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-primary-700 text-sm font-black text-white shadow-md shadow-primary-950/60">
-                  {(user?.email || "A")[0].toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-bold text-white" title={user?.email}>
-                    {user?.email}
-                  </p>
-                  <p className="flex items-center gap-1 text-[10px] font-semibold text-emerald-400">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Signed in
-                  </p>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="p-2 rounded-lg text-surface-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
         </aside>
 
-        {/* ─── Main: the white page, with a lit seam against the rail ─── */}
-        {/* The panel is a framed workspace: it scrolls inside itself, so the
-            dark page stays visible around its rounded corner at every scroll
-            depth. The edge is the panel's own border, which follows the curve
-            and is never covered by the sticky topbar. */}
-        <div className="paper relative flex-1 min-w-0 flex flex-col overflow-hidden lg:my-3 lg:mr-3 lg:rounded-[26px] lg:border-l-[3px] lg:border-primary-400/70 lg:shadow-[-28px_0_60px_-28px_rgba(2,6,23,0.85)]">
-          <div className="flex-1 overflow-y-auto overscroll-contain">
-            {/* Topbar. Opaque on purpose: a translucent, backdrop-blurred bar
-              samples the dark rail beside it and smears a dark band over the
-              panel's edge once it sticks. */}
-            <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-[#e3eaf5] bg-white/95 px-4 backdrop-blur-[2px] sm:px-6 lg:px-8">
-              <div className="flex min-w-0 items-center gap-2 text-surface-500">
-                <button
-                  onClick={() => setSidebarOpen(true)}
-                  className="p-2 -ml-1 rounded-xl text-surface-600 hover:bg-surface-100 transition-colors lg:hidden shrink-0"
-                  aria-label="Open menu"
-                >
-                  <Menu className="w-5 h-5" />
-                </button>
-                <ShieldCheck className="w-4 h-4 text-primary-500 shrink-0" />
-                <span
-                  className="text-xs font-bold uppercase tracking-widest truncate"
-                  title={schoolName}
-                >
-                  {schoolName} — Smart Gate Management
-                </span>
-              </div>
-              <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700 shrink-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="hidden sm:inline">System Online</span>
-                <span className="sm:hidden">Online</span>
-              </div>
-            </header>
+        <div className="app-workspace">
+          <header className="app-topbar">
+            <button
+              type="button"
+              className="grid h-8 w-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
+              onClick={() => setRailOpen(true)}
+              aria-label="Open the menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
 
-            <main className="p-4 sm:p-6 lg:p-8 overflow-x-hidden">{children}</main>
+            <p className="crumb">
+              <span>Admin</span>
+              <span className="crumb-sep">/</span>
+              <strong>{current}</strong>
+            </p>
+
+            <div className="ml-auto flex items-center gap-3">
+              <button
+                type="button"
+                className="palette-trigger"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Search and commands"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="palette-trigger-text hidden sm:inline">Search</span>
+                <span className="kbd">⌘K</span>
+              </button>
+              <span className="topbar-clock" aria-label="Local time">
+                {clock}
+              </span>
+            </div>
+          </header>
+
+          <div className="app-body">
+            <main className="app-main">{children}</main>
           </div>
         </div>
       </div>
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
+      <Assistant />
     </ToastProvider>
   );
 }

@@ -15,6 +15,10 @@ import QRCode from "qrcode";
 import { encodeStudentQr } from "@/lib/qrPayload";
 import EnrollmentWizard from "@/components/EnrollmentWizard";
 import Select from "@/components/Select";
+import Dialog from "@/components/ui/Dialog";
+import Button from "@/components/ui/Button";
+import DateTimeField from "@/components/ui/DateTimeField";
+import { personName, sentenceCase } from "@/lib/personName";
 import {
   Users,
   UserPlus,
@@ -64,6 +68,7 @@ interface Guest {
   name: string;
   purpose: string | null;
   contact: string | null;
+  host_name?: string | null;
   photo_url: string | null;
   is_active: boolean;
   valid_until: string | null;
@@ -205,6 +210,22 @@ export default function StudentsPage() {
   const [guests, setGuests] = useState<Guest[]>([]);
   const [guestsLoading, setGuestsLoading] = useState(true);
   const [guestDeleting, setGuestDeleting] = useState<Guest | null>(null);
+  /** A guest pass about to get a new end time. */
+  const [guestRenewing, setGuestRenewing] = useState<Guest | null>(null);
+  const [guestRenewDuration, setGuestRenewDuration] = useState("1h");
+  const [guestRenewCustom, setGuestRenewCustom] = useState("");
+  /** A guest pass opened for reading, with no edit in reach. */
+  const [guestViewing, setGuestViewing] = useState<Guest | null>(null);
+  /** A guest pass opened for editing. */
+  const [guestEditing, setGuestEditing] = useState<Guest | null>(null);
+  const [guestEditSaving, setGuestEditSaving] = useState(false);
+  const [guestEditForm, setGuestEditForm] = useState({
+    name: "",
+    purpose: "",
+    contact: "",
+    host_name: "",
+    valid_until: "",
+  });
   /** School-ID QR shown to the student: generated from the ID on their card. */
   const [qrStudent, setQrStudent] = useState<Student | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
@@ -609,6 +630,37 @@ export default function StudentsPage() {
     setBusyId(null);
   }
 
+  function openGuestRenew(guest: Guest) {
+    setGuestRenewDuration("1h");
+    setGuestRenewCustom("");
+    setGuestRenewing(guest);
+  }
+
+  /** The same record and the same photos, with a new end time. */
+  async function renewGuest() {
+    if (!guestRenewing) return;
+    const supabase = getSupabase();
+    if (!supabase) return;
+    const iso = durationToIso(guestRenewDuration, guestRenewCustom);
+    if (!iso) {
+      pushToast("error", "Pick how long the pass should last");
+      return;
+    }
+    setBusyId(guestRenewing.id);
+    const { error: err } = await supabase
+      .from("guests")
+      .update({ is_active: true, valid_until: iso })
+      .eq("id", guestRenewing.id);
+    if (err) {
+      pushToast("error", err.message);
+    } else {
+      pushToast("success", `${guestRenewing.name} renewed`);
+      setGuestRenewing(null);
+      void loadGuests();
+    }
+    setBusyId(null);
+  }
+
   async function deleteGuest() {
     if (!guestDeleting) return;
     const supabase = getSupabase();
@@ -623,6 +675,65 @@ export default function StudentsPage() {
       void loadGuests();
     }
     setBusyId(null);
+  }
+
+  /** "2026-12-12T15:30" for a datetime-local field, in local time. */
+  function toLocalInput(iso: string): string {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function openGuestEdit(guest: Guest) {
+    setGuestEditForm({
+      name: guest.name,
+      purpose: guest.purpose ?? "",
+      contact: guest.contact ?? "",
+      host_name: guest.host_name ?? "",
+      valid_until: guest.valid_until ? toLocalInput(guest.valid_until) : "",
+    });
+    setGuestEditing(guest);
+  }
+
+  async function saveGuestEdit() {
+    if (!guestEditing) return;
+    if (!guestEditForm.name.trim()) {
+      pushToast("error", "Guest name is required");
+      return;
+    }
+    setGuestEditSaving(true);
+    const supabase = getSupabase();
+    if (!supabase) {
+      setGuestEditSaving(false);
+      return;
+    }
+    const payload: Record<string, unknown> = {
+      name: guestEditForm.name.trim(),
+      purpose: guestEditForm.purpose.trim() || null,
+      contact: guestEditForm.contact.trim() || null,
+      host_name: guestEditForm.host_name.trim() || null,
+      valid_until: guestEditForm.valid_until
+        ? new Date(guestEditForm.valid_until).toISOString()
+        : null,
+    };
+    try {
+      let error = (await supabase.from("guests").update(payload).eq("id", guestEditing.id)).error;
+      if (error && (error.code === "42703" || error.code === "PGRST204")) {
+        // A database from an earlier version has no host or expiry column yet.
+        delete payload.host_name;
+        delete payload.valid_until;
+        error = (await supabase.from("guests").update(payload).eq("id", guestEditing.id)).error;
+      }
+      if (error) throw error;
+      pushToast("success", `${guestEditForm.name} updated`);
+      setGuestEditing(null);
+      void loadGuests();
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "Could not save the guest");
+    } finally {
+      setGuestEditSaving(false);
+    }
   }
 
   function openEdit(s: Student) {
@@ -911,7 +1022,7 @@ export default function StudentsPage() {
       <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="page-kicker">Roster</p>
-          <h1 className="page-title">Students</h1>
+          <h1 className="page-title">People</h1>
           <p className="page-sub">
             {loading
               ? "Loading the roster…"
@@ -921,6 +1032,7 @@ export default function StudentsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={openGuestModal}
+            data-assist="new-guest"
             className="btn-secondary text-sm flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
@@ -928,6 +1040,7 @@ export default function StudentsPage() {
           </button>
           <button
             onClick={() => setEnrollOpen(true)}
+            data-assist="new-enrollment"
             className="btn-primary text-sm flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
@@ -1043,7 +1156,7 @@ export default function StudentsPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px]">
+                <table className="roster-table w-full">
                   <thead>
                     <tr className="border-b border-surface-100 bg-surface-50/50">
                       <th className="table-header">Student</th>
@@ -1051,7 +1164,6 @@ export default function StudentsPage() {
                       <th className="table-header">Course</th>
                       <th className="table-header hidden md:table-cell">Year · Section</th>
                       <th className="table-header">Status</th>
-                      <th className="table-header hidden xl:table-cell">Enrolled</th>
                       <th className="table-header text-right">Actions</th>
                     </tr>
                   </thead>
@@ -1077,7 +1189,7 @@ export default function StudentsPage() {
                                 </div>
                               )}
                               <div>
-                                <p className="font-bold text-surface-900 text-sm">{s.name}</p>
+                                <p className="person-name">{personName(s.name)}</p>
                                 {s.person_type === "staff" && (
                                   <p className="text-[10px] font-bold text-violet-600 uppercase">
                                     Staff
@@ -1102,18 +1214,11 @@ export default function StudentsPage() {
                               {s.is_active ? "Active" : "Inactive"}
                             </span>
                           </td>
-                          <td className="table-cell hidden xl:table-cell">
-                            <span className="block text-[12px] font-semibold text-surface-700">
-                              {dateLine(s.created_at)}
-                            </span>
-                            <span className="block font-mono text-[10.5px] text-surface-400">
-                              {timeLine(s.created_at)}
-                            </span>
-                          </td>
-                          {/* Five actions: three fit on the first row, two drop to
-                              the second, so the column never gets cut off. */}
+                          {/* Five actions in a fixed 110px column: three fit on the
+                              first row, two drop to the second, so the column never
+                              gets cut off at the right edge. */}
                           <td className="table-cell">
-                            <div className="ml-auto flex w-[110px] flex-wrap justify-end gap-1.5 xl:w-max xl:flex-nowrap">
+                            <div className="ml-auto flex w-[110px] flex-wrap justify-end gap-1.5">
                               <button
                                 onClick={() => setQrStudent(s)}
                                 title="Show school-ID QR"
@@ -1188,7 +1293,7 @@ export default function StudentsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px]">
+              <table className="roster-table w-full">
                 <thead>
                   <tr className="border-b border-surface-100 bg-surface-50/50">
                     <th className="table-header">Guest</th>
@@ -1196,7 +1301,6 @@ export default function StudentsPage() {
                     <th className="table-header hidden md:table-cell">Contact</th>
                     <th className="table-header hidden xl:table-cell">Photos</th>
                     <th className="table-header">Status</th>
-                    <th className="table-header hidden xl:table-cell">Enrolled</th>
                     <th className="table-header text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1230,21 +1334,19 @@ export default function StudentsPage() {
                               </div>
                             )}
                             <div>
-                              <p className="font-bold text-surface-900 text-sm">{g.name}</p>
-                              <p className="text-[10px] font-bold text-amber-600 uppercase">
-                                Guest
-                              </p>
+                              <p className="person-name">{personName(g.name)}</p>
+                              <p className="text-[11px] font-semibold text-slate-400">Guest</p>
                             </div>
                           </div>
                         </td>
                         <td className="table-cell text-surface-700 font-medium text-sm max-w-48 truncate">
-                          {g.purpose || "—"}
+                          {sentenceCase(g.purpose) || "—"}
                         </td>
                         <td className="table-cell hidden whitespace-nowrap font-mono text-xs font-medium text-surface-500 md:table-cell">
                           {g.contact || "—"}
                         </td>
                         <td className="table-cell hidden xl:table-cell">
-                          <span className="px-2 py-1 bg-primary-50 text-primary-700 rounded-md text-xs font-bold">
+                          <span className="text-[12px] font-semibold text-slate-500">
                             {photos.length} photo{photos.length === 1 ? "" : "s"}
                           </span>
                         </td>
@@ -1261,10 +1363,10 @@ export default function StudentsPage() {
                           >
                             <i />
                             {guestStatus === "active"
-                              ? "Active"
+                              ? "Can enter"
                               : guestStatus === "expired"
-                                ? "Expired"
-                                : "Inactive"}
+                                ? "Pass expired"
+                                : "Deactivated"}
                           </span>
                           {hasExpiry && (
                             <p className="text-[10px] font-semibold text-surface-400 mt-1">
@@ -1273,30 +1375,48 @@ export default function StudentsPage() {
                             </p>
                           )}
                         </td>
-                        <td className="table-cell hidden xl:table-cell">
-                          <span className="block text-[12px] font-semibold text-surface-700">
-                            {dateLine(g.created_at)}
-                          </span>
-                          <span className="block font-mono text-[10.5px] text-surface-400">
-                            {timeLine(g.created_at)}
-                          </span>
-                        </td>
                         <td className="table-cell">
-                          <div className="ml-auto flex flex-wrap justify-end gap-1.5">
+                          <div className="ml-auto flex justify-end gap-1.5">
+                            <button
+                              onClick={() => setGuestViewing(g)}
+                              title={`View pass for ${personName(g.name)}`}
+                              aria-label={`View pass for ${personName(g.name)}`}
+                              className="icon-btn"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => openGuestEdit(g)}
+                              title={`Edit ${personName(g.name)}`}
+                              aria-label={`Edit ${personName(g.name)}`}
+                              className="icon-btn"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => openGuestRenew(g)}
+                              title={`Renew pass for ${personName(g.name)}`}
+                              aria-label={`Renew pass for ${personName(g.name)}`}
+                              className="icon-btn"
+                            >
+                              <RefreshCw className="w-4 h-4" />
+                            </button>
                             <button
                               onClick={() => toggleGuestActive(g)}
                               disabled={busyId === g.id}
-                              title={g.is_active ? "Deactivate" : "Activate"}
-                              className="icon-btn"
+                              title={
+                                g.is_active
+                                  ? `Deactivate ${personName(g.name)}`
+                                  : `Activate ${personName(g.name)}`
+                              }
+                              aria-label={
+                                g.is_active
+                                  ? `Deactivate ${personName(g.name)}`
+                                  : `Activate ${personName(g.name)}`
+                              }
+                              className={g.is_active ? "icon-btn is-danger" : "icon-btn"}
                             >
                               <Power className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => setGuestDeleting(g)}
-                              title="Delete"
-                              className="icon-btn is-danger"
-                            >
-                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </td>
@@ -1309,6 +1429,218 @@ export default function StudentsPage() {
           )}
         </div>
       )}
+
+      {/* ─── Guest: read a pass ─── */}
+      <Dialog
+        open={!!guestViewing}
+        onOpenChange={(open) => {
+          if (!open) setGuestViewing(null);
+        }}
+        kicker="Guest pass"
+        title={guestViewing ? personName(guestViewing.name) : ""}
+        description={guestViewing?.purpose ?? undefined}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setGuestViewing(null)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              icon={<Pencil className="h-4 w-4" />}
+              onClick={() => {
+                if (!guestViewing) return;
+                const guest = guestViewing;
+                setGuestViewing(null);
+                openGuestEdit(guest);
+              }}
+            >
+              Edit pass
+            </Button>
+          </>
+        }
+      >
+        {guestViewing && (
+          <div className="flex gap-4">
+            {parsePhotos(guestViewing.photo_url).length > 0 ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={parsePhotos(guestViewing.photo_url)[0]}
+                alt=""
+                className="h-32 w-24 shrink-0 rounded-lg border border-[#e3eaf5] object-cover"
+              />
+            ) : (
+              <span className="grid h-32 w-24 shrink-0 place-items-center rounded-lg border border-[#e3eaf5] bg-[#f8fafd] text-slate-400">
+                <UserRound className="h-6 w-6" />
+              </span>
+            )}
+            <dl className="min-w-0 flex-1">
+              {[
+                {
+                  label: "Status",
+                  value: !guestViewing.is_active
+                    ? "Inactive"
+                    : guestViewing.valid_until &&
+                        new Date(guestViewing.valid_until).getTime() < Date.now()
+                      ? "Expired"
+                      : "Active",
+                },
+                { label: "Host", value: guestViewing.host_name || "—" },
+                { label: "Contact", value: guestViewing.contact || "—" },
+                {
+                  label: "Pass ends",
+                  value: guestViewing.valid_until
+                    ? formatDate(guestViewing.valid_until)
+                    : "No end date",
+                },
+                { label: "Registered", value: formatDate(guestViewing.created_at) },
+                { label: "Photos", value: `${parsePhotos(guestViewing.photo_url).length} on file` },
+              ].map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-baseline justify-between gap-3 border-b border-[#f1f5fb] py-2 last:border-0"
+                >
+                  <dt className="text-[11.5px] font-semibold text-slate-500">{row.label}</dt>
+                  <dd className="truncate text-[12.5px] font-semibold text-slate-800">
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+      </Dialog>
+
+      {/* ─── Guest: edit a pass ─── */}
+      <Dialog
+        open={!!guestEditing}
+        onOpenChange={(open) => {
+          if (!open) setGuestEditing(null);
+        }}
+        kicker="Guest pass"
+        title={guestEditing ? `Edit ${personName(guestEditing.name)}` : "Edit guest"}
+        description="The kiosk reads a guest by face. A change reaches it on the next sync."
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setGuestEditing(null)}
+              disabled={guestEditSaving}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => void saveGuestEdit()}
+              disabled={guestEditSaving}
+            >
+              {guestEditSaving ? "Saving…" : "Save pass"}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="block sm:col-span-2">
+            <span className="form-row-label">Full name</span>
+            <input
+              className="form-input mt-1.5"
+              value={guestEditForm.name}
+              onChange={(event) =>
+                setGuestEditForm((prev) => ({ ...prev, name: event.target.value }))
+              }
+            />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="form-row-label">Purpose of visit</span>
+            <input
+              className="form-input mt-1.5"
+              value={guestEditForm.purpose}
+              onChange={(event) =>
+                setGuestEditForm((prev) => ({ ...prev, purpose: event.target.value }))
+              }
+            />
+          </label>
+          <label className="block">
+            <span className="form-row-label">Host</span>
+            <input
+              className="form-input mt-1.5"
+              value={guestEditForm.host_name}
+              onChange={(event) =>
+                setGuestEditForm((prev) => ({ ...prev, host_name: event.target.value }))
+              }
+            />
+          </label>
+          <label className="block">
+            <span className="form-row-label">Contact</span>
+            <input
+              className="form-input mt-1.5"
+              value={guestEditForm.contact}
+              onChange={(event) =>
+                setGuestEditForm((prev) => ({ ...prev, contact: event.target.value }))
+              }
+            />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="form-row-label">Pass ends</span>
+            <DateTimeField
+              value={guestEditForm.valid_until}
+              onChange={(next) => setGuestEditForm((prev) => ({ ...prev, valid_until: next }))}
+              ariaLabel="Pass end date and time"
+              className="mt-1.5"
+            />
+          </label>
+        </div>
+      </Dialog>
+
+      {/* ─── Guest: renew a pass ─── */}
+      <Dialog
+        open={!!guestRenewing}
+        onOpenChange={(open) => {
+          if (!open) setGuestRenewing(null);
+        }}
+        kicker="New pass"
+        title={guestRenewing ? `Renew ${personName(guestRenewing.name)}` : "Renew pass"}
+        description="Same record, same photos. Pick the new pass length."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setGuestRenewing(null)}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void renewGuest()}>
+              Activate pass
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {PASS_DURATIONS.map((option) => {
+            const selected = guestRenewDuration === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setGuestRenewDuration(option.value)}
+                className={`rounded-[10px] border px-3 py-2.5 text-[12.5px] font-semibold transition-colors ${
+                  selected
+                    ? "border-[#0b2a5b] bg-[#0b2a5b] text-white"
+                    : "border-[#dde6f4] bg-white text-[#33415c] hover:bg-[#f4f8ff]"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+        {guestRenewDuration === "custom" && (
+          <DateTimeField
+            value={guestRenewCustom}
+            onChange={setGuestRenewCustom}
+            ariaLabel="New pass end date and time"
+            className="mt-3"
+          />
+        )}
+      </Dialog>
 
       {/* ─── View modal ─── */}
       {viewing && (
@@ -2160,13 +2492,11 @@ export default function StudentsPage() {
                         ariaLabel="Pass length"
                       />
                       {guestForm.duration === "custom" && (
-                        <input
-                          type="datetime-local"
+                        <DateTimeField
                           value={guestForm.valid_until}
-                          onChange={(e) =>
-                            setGuestForm((f) => ({ ...f, valid_until: e.target.value }))
-                          }
-                          className="input-field mt-2"
+                          onChange={(next) => setGuestForm((f) => ({ ...f, valid_until: next }))}
+                          ariaLabel="Pass end date and time"
+                          className="mt-2"
                         />
                       )}
                       <p className="mt-1.5 text-[11.5px] font-medium text-surface-400">

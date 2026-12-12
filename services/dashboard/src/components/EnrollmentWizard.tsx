@@ -236,12 +236,23 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
 
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    // Save only the square around the guide oval: an ID-sized photo, the same
+    // shape on every screen. The oval centre sits a little above the middle.
+    const frameW = video.videoWidth;
+    const frameH = video.videoHeight;
+    if (!frameW || !frameH) return;
+    const side = Math.min(frameW, frameH);
+    const cropX = Math.round((frameW - side) / 2);
+    const cropY = Math.round(
+      Math.min(Math.max(frameH * 0.46 - side / 2, 0), frameH - side),
+    );
+
+    canvas.width = side;
+    canvas.height = side;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    ctx.drawImage(video, 0, 0);
+    ctx.drawImage(video, cropX, cropY, side, side, 0, 0, side, side);
     canvas.toBlob(
       (blob) => {
         if (!blob) return;
@@ -588,7 +599,7 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
                     return (
                       <div key={angle.id} className="flex flex-col items-center">
                         <div
-                          className={`w-full aspect-[4/3] rounded-xl border-2 flex items-center justify-center overflow-hidden transition-all duration-200 ${
+                          className={`w-full aspect-square rounded-xl border-2 flex items-center justify-center overflow-hidden transition-all duration-200 ${
                             isTaken
                               ? "border-green-500/50 bg-green-500/5"
                               : activeSlotIndex === index
@@ -836,10 +847,10 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
                         <img
                           src={slot.preview}
                           alt={PHOTO_ANGLES[index].label}
-                          className="w-full aspect-[4/3] object-cover"
+                          className="w-full aspect-square object-cover"
                         />
                       ) : (
-                        <div className="w-full aspect-[4/3] bg-surface-50 flex items-center justify-center text-surface-400 text-xs font-bold">
+                        <div className="w-full aspect-square bg-surface-50 flex items-center justify-center text-surface-400 text-xs font-bold">
                           Not captured
                         </div>
                       )}

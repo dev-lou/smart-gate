@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { decideQrAccess, statusTitle, type QrAccessDecision } from "@/lib/accessCard";
+import { decideQrAccess, type QrAccessDecision } from "@/lib/accessCard";
 import {
   addLog,
   getAllStudents,
@@ -33,8 +33,8 @@ import {
   matchFace,
   type EnrolledFace,
 } from "@/lib/face";
-import { normalizeStudentId } from "@/lib/qr";
-import { decodeStudentQr } from "@/lib/qrScan";
+import { normalizeStudentId, parseQrPayload } from "@/lib/qr";
+import { decodeQrText, decodeQrTextWithZxing } from "@/lib/qrScan";
 import { fullSync, initSupabase, uploadLogs } from "@/lib/supabase";
 import { startHeartbeat, stopHeartbeat } from "@/lib/heartbeat";
 import { rebuildFaceTemplates } from "@/lib/templates";
@@ -42,11 +42,20 @@ import { playCue, unlockAudio } from "@/lib/voice";
 
 // ─── Timing ─────────────────────────────────────────────────
 
-/** How long the record stays up before the screen returns to scanning. */
-const CARD_HOLD_MS = 10_000;
+/** How long one record card stays up, then it clears by itself. */
+const CARD_HOLD_MS = 5_000;
 
-/** Camera read interval — about 4.5 tries a second. */
-const SCAN_INTERVAL_MS = 220;
+/** Two students can be on screen at once. A third one waits. */
+const MAX_CARDS = 2;
+
+/** How long the "please wait" note stays up. */
+const WAIT_NOTICE_MS = 3_000;
+
+/** Camera read interval — about 12 tries a second. */
+const SCAN_INTERVAL_MS = 80;
+
+/** Side of the square ZXing reads, in pixels. */
+const ZXING_SIZE = 900;
 
 /** The same code is ignored for this long, so one held ID is one record. */
 const SAME_CODE_MS = 8000;
@@ -63,6 +72,8 @@ const FACE_MIN_DETECT = 0.5;
 type ScanMethod = "qr" | "face";
 
 interface ScanRecord {
+  /** Unique per card, so each card frees its own slot. */
+  key: string;
   person: StoredStudent | null;
   scannedId: string;
   decision: QrAccessDecision;
@@ -90,17 +101,39 @@ function firstPhotoUrl(raw: string | null | undefined): string | null {
   return text.startsWith("http") ? text : null;
 }
 
+/** Scan time as the card prints it, e.g. "12:14 AM". */
+function timeLabel(at: number): string {
+  return new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** First letters of the name, for a record with no photo. */function initialsOf(name: string | null | undefined): string {
+  return (name ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 export default function QrTerminalPage() {
   const [started, setStarted] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [record, setRecord] = useState<ScanRecord | null>(null);
+  const [records, setRecords] = useState<ScanRecord[]>([]);
+  /** A third student scanned while two cards were still up. */
+  const [waitNotice, setWaitNotice] = useState(false);
   const [clock, setClock] = useState("");
   const [enrolled, setEnrolled] = useState(0);
   const [faceReady, setFaceReady] = useState(false);
   const [rebuildBusy, setRebuildBusy] = useState(false);
   const [rebuildNote, setRebuildNote] = useState<string | null>(null);
-  const [photoFailed, setPhotoFailed] = useState(false);
+  /** Photos that failed to load, by URL, so one broken photo never hides both cards. */
+  const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
+  /** Text of a code the camera read that is not a school ID. */
+  const [otherCode, setOtherCode] = useState<string | null>(null);
+  /** Live read-out, only when the address carries `?debug=1`. */
+  const [debugLine, setDebugLine] = useState<string | null>(null);
+  const debugRef = useRef(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
@@ -118,7 +151,6 @@ export default function QrTerminalPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const faceCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const busyRef = useRef(false);
   const faceBusyRef = useRef(false);
   const enrolledFacesRef = useRef<EnrolledFace[]>([]);
   const matchThresholdRef = useRef(0.58);
@@ -132,8 +164,19 @@ export default function QrTerminalPage() {
     error: string | null;
   }>({ cameraOk: false, students: 0, waiting: 0, lastSync: null, error: null });
   const lastCodeRef = useRef<{ id: string; at: number } | null>(null);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flowRef = useRef(0);
+  const otherCodeRef = useRef<string | null>(null);
+  /** Cards on screen, newest last. A ref so a scan reads the count at once. */
+  const recordsRef = useRef<ScanRecord[]>([]);
+  /** One clear timer per card, so each card frees its own slot. */
+  const holdTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── Debug read-out ────────────────────────────────────────
+  // `?debug=1` prints what the camera read, on the screen. It is how a gate
+  // with a code that will not read gets looked at without a console.
+  useEffect(() => {
+    debugRef.current = new URLSearchParams(window.location.search).has("debug");
+  }, []);
 
   // ── Clock ─────────────────────────────────────────────────
   useEffect(() => {
@@ -199,7 +242,12 @@ export default function QrTerminalPage() {
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30 },
+          },
           audio: false,
         });
         if (cancelled) {
@@ -210,6 +258,19 @@ export default function QrTerminalPage() {
         if (!video) return;
         video.srcObject = stream;
         await video.play().catch(() => {});
+        // Auto focus and auto exposure. A held-up ID moves closer and further
+        // every second, and a fixed focus leaves the code soft. A browser that
+        // does not know these modes ignores them.
+        stream
+          .getVideoTracks()[0]
+          ?.applyConstraints({
+            advanced: [
+              { focusMode: "continuous" },
+              { exposureMode: "continuous" },
+              { whiteBalanceMode: "continuous" },
+            ] as unknown as MediaTrackConstraintSet[],
+          })
+          .catch(() => {});
         setCameraOn(true);
       } catch (err) {
         setCameraOn(false);
@@ -258,14 +319,30 @@ export default function QrTerminalPage() {
     return () => stopHeartbeat();
   }, [started]);
 
-  // ── Reset back to scanning ────────────────────────────────
-  const reset = useCallback(() => {
-    flowRef.current += 1;
-    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
-    resetTimerRef.current = null;
-    setRecord(null);
-    lastCodeRef.current = null;
-    busyRef.current = false;
+  // ── Cards on screen ───────────────────────────────────────
+  const commitRecords = useCallback((next: ScanRecord[]) => {
+    recordsRef.current = next;
+    setRecords(next);
+  }, []);
+
+  /** Take one card off the screen and free its slot. */
+  const clearRecord = useCallback(
+    (key: string) => {
+      const timer = holdTimersRef.current.get(key);
+      if (timer) {
+        clearTimeout(timer);
+        holdTimersRef.current.delete(key);
+      }
+      commitRecords(recordsRef.current.filter((item) => item.key !== key));
+    },
+    [commitRecords],
+  );
+
+  /** Two cards fill the screen. A third student is asked to wait. */
+  const flashWait = useCallback(() => {
+    if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
+    setWaitNotice(true);
+    waitTimerRef.current = setTimeout(() => setWaitNotice(false), WAIT_NOTICE_MS);
   }, []);
 
   /**
@@ -300,9 +377,7 @@ export default function QrTerminalPage() {
       decision: QrAccessDecision,
       method: ScanMethod,
       confidence: number | null,
-      flow: number,
     ) => {
-      if (flowRef.current !== flow) return;
       try {
         await addLog({
           person_id: person?.id ?? null,
@@ -342,8 +417,13 @@ export default function QrTerminalPage() {
       scannedId: string,
       method: ScanMethod,
       confidence: number | null,
-      flow: number,
     ) => {
+      // Two cards are the limit. The third student waits for one to clear.
+      if (recordsRef.current.length >= MAX_CARDS) {
+        flashWait();
+        return;
+      }
+
       const now = Date.now();
       const decision = decideQrAccess({
         found: !!person,
@@ -353,23 +433,22 @@ export default function QrTerminalPage() {
         now,
       });
 
-      setPhotoFailed(false);
-      setRecord({ person, scannedId, decision, method, at: now });
+      const key = `${method}-${scannedId}-${now}`;
+      commitRecords([
+        ...recordsRef.current,
+        { key, person, scannedId, decision, method, at: now },
+      ]);
+      holdTimersRef.current.set(
+        key,
+        setTimeout(() => clearRecord(key), CARD_HOLD_MS),
+      );
 
       playCue(
         decision.allowed ? "grant" : decision.status === "unknown" ? "unknown" : "deny",
       );
-      await writeLog(person, decision, method, confidence, flow);
-
-      if (flowRef.current === flow) {
-        resetTimerRef.current = setTimeout(reset, CARD_HOLD_MS);
-      } else {
-        busyRef.current = false;
-      }
+      await writeLog(person, decision, method, confidence);
     },
-    // writeLog / reset are stable declarations
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [commitRecords, clearRecord, flashWait, writeLog],
   );
 
   // ── One code → record → log ───────────────────────────────
@@ -382,10 +461,7 @@ export default function QrTerminalPage() {
       const last = lastCodeRef.current;
       if (last && last.id === key && now - last.at < SAME_CODE_MS) return;
 
-      busyRef.current = true;
       lastCodeRef.current = { id: key, at: now };
-      const flow = flowRef.current + 1;
-      flowRef.current = flow;
 
       let person: StoredStudent | null = null;
       try {
@@ -398,11 +474,9 @@ export default function QrTerminalPage() {
         person = null;
       }
 
-      await showRecord(person, key, "qr", null, flow);
+      await showRecord(person, key, "qr", null);
     },
-    // showRecord is a stable declaration
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [showRecord],
   );
 
   // ── Face engine ───────────────────────────────────────────
@@ -436,7 +510,7 @@ export default function QrTerminalPage() {
   useEffect(() => {
     if (!started || !cameraOn || !faceReady) return;
     const timer = setInterval(async () => {
-      if (busyRef.current || faceBusyRef.current) return;
+      if (faceBusyRef.current) return;
       const video = videoRef.current;
       const canvas = faceCanvasRef.current;
       if (!video || !canvas || video.readyState < 2 || !video.videoWidth) return;
@@ -448,7 +522,7 @@ export default function QrTerminalPage() {
         );
         if (faces.length !== 1) return;
         const embedding = await getFaceEmbedding(video, faces[0].bbox, canvas);
-        if (!embedding || busyRef.current) return;
+        if (!embedding) return;
 
         const match = matchFace(
           embedding,
@@ -463,18 +537,14 @@ export default function QrTerminalPage() {
 
         const person =
           (await getAllStudents()).find((s) => s.id === match.person?.id) ?? null;
-        if (!person || busyRef.current) return;
+        if (!person) return;
 
-        busyRef.current = true;
         lastFaceRef.current = { id: person.id, at: now };
-        const flow = flowRef.current + 1;
-        flowRef.current = flow;
         await showRecord(
           person,
           person.student_id,
           "face",
           Math.round(match.confidence * 100) / 100,
-          flow,
         );
       } catch {
         // A dropped frame is normal; the next try is a second away.
@@ -488,28 +558,248 @@ export default function QrTerminalPage() {
   }, [started, cameraOn, faceReady]);
 
   // ── Camera read loop ──────────────────────────────────────
+  // Reads about twelve times a second and never waits for the last read to
+  // finish, so a slow frame drops instead of holding the queue.
+  //
+  // The browser's own barcode reader goes first. On Android it reads a tilted,
+  // blurry or glarey code that a plain pixel decoder drops, and it costs far
+  // less than one frame. jsQR then runs the cheap pass. Its clean-up passes —
+  // sharper, stretched, turned, zoomed — run every fourth try, so the loop stays
+  // light while a hard code still gets the extra work.
+  //
+  // The same loop watches the light. A dark frame asks the camera for the torch
+  // and a bright frame turns it off again, so a gate at night still reads.
   useEffect(() => {
     if (!started || !cameraOn) return;
-    const timer = setInterval(() => {
-      if (busyRef.current) return;
+
+    interface NativeDetector {
+      detect: (source: CanvasImageSource) => Promise<Array<{ rawValue?: string }>>;
+    }
+    const Detector = (
+      window as unknown as {
+        BarcodeDetector?: new (options: { formats: string[] }) => NativeDetector;
+      }
+    ).BarcodeDetector;
+    let detector: NativeDetector | null = null;
+    try {
+      if (Detector) detector = new Detector({ formats: ["qr_code"] });
+    } catch {
+      detector = null;
+    }
+
+    const probe = document.createElement("canvas");
+    probe.width = 64;
+    probe.height = 36;
+    const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+
+    /** Square cut from the middle of the camera picture, for ZXing. */
+    const zxCanvas = document.createElement("canvas");
+
+    let stopped = false;
+    let busy = false;
+    let attempt = 0;
+    let torchOn = false;
+    let darkTicks = 0;
+    let brightTicks = 0;
+
+    const videoTrack = (): MediaStreamTrack | null => {
+      const video = videoRef.current;
+      return video?.srcObject instanceof MediaStream ? video.srcObject.getVideoTracks()[0] : null;
+    };
+
+    const setTorch = (on: boolean) => {
+      const track = videoTrack();
+      if (!track) return;
+      torchOn = on;
+      track
+        .applyConstraints({ advanced: [{ torch: on }] as unknown as MediaTrackConstraintSet[] })
+        .catch(() => {
+          torchOn = !on;
+        });
+    };
+
+    /** Mean brightness of the frame, 0 (black) to 255 (white). */
+    const luma = (video: HTMLVideoElement): number | null => {
+      if (!probeCtx) return null;
+      probeCtx.drawImage(video, 0, 0, probe.width, probe.height);
+      const pixels = probeCtx.getImageData(0, 0, probe.width, probe.height).data;
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        sum += (pixels[i] * 299 + pixels[i + 1] * 587 + pixels[i + 2] * 114) / 1000;
+      }
+      return sum / (probe.width * probe.height);
+    };
+
+    /**
+     * Ask the camera for a shorter or longer exposure. A phone screen held up
+     * at full brightness throws a white glare across the code, and the white
+     * modules melt into the white paper. A shorter exposure keeps them apart.
+     * The request is clamped to what the camera offers, and a camera without
+     * the control is left alone.
+     */
+    let exposure = 0;
+    const setExposure = (value: number, shortest = false) => {
+      if (!shortest && value === exposure) return;
+      const track = videoTrack();
+      if (!track) return;
+      const caps = track.getCapabilities?.() as
+        | (MediaTrackCapabilities & {
+            exposureCompensation?: { min: number; max: number };
+          })
+        | undefined;
+      const range = caps?.exposureCompensation;
+      if (!range) return;
+      const next = shortest
+        ? range.min
+        : Math.min(range.max, Math.max(range.min, value));
+      if (next === exposure) return;
+      exposure = next;
+      track
+        .applyConstraints({
+          advanced: [{ exposureCompensation: next }] as unknown as MediaTrackConstraintSet[],
+        })
+        .catch(() => {
+          exposure = 0;
+        });
+    };
+
+    const run = async () => {
+      if (stopped || busy) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState < 2) return;
-      if (!video.videoWidth) return;
+      if (!video || !canvas || video.readyState < 2 || !video.videoWidth) return;
 
-      const width = 640;
-      const height = Math.round((video.videoHeight / video.videoWidth) * width);
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
+      busy = true;
+      try {
+        const width = 900;
+        const height = Math.round((video.videoHeight / video.videoWidth) * width);
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, width, height);
+
+        attempt += 1;
+
+        // Auto light, sampled every fifth try so the read stays cheap.
+        if (attempt % 5 === 1) {
+          const caps = videoTrack()?.getCapabilities?.() as
+            | (MediaTrackCapabilities & { torch?: boolean })
+            | undefined;
+          const brightness = luma(video);
+          if (brightness !== null) {
+            if (brightness > 190) {
+              // Glare. A phone screen at full brightness is the usual cause.
+              // Ask for the shortest exposure the camera has, so the white of
+              // the screen stops flooding the modules. The setting holds long
+              // enough that the picture does not flicker between two values.
+              brightTicks = 12;
+              darkTicks = 0;
+              setExposure(-4, true);
+              if (torchOn) setTorch(false);
+            } else if (brightness < 60) {
+              // Dim gate. Longer exposure first, then the torch.
+              darkTicks += 1;
+              brightTicks = 0;
+              setExposure(1);
+              if (!torchOn && darkTicks >= 3 && caps?.torch) setTorch(true);
+            } else if (torchOn && brightness > 130 && ++brightTicks >= 6) {
+              // The torch did its job; the frame is lit.
+              setTorch(false);
+              brightTicks = 0;
+            } else if (brightTicks > 0) {
+              // Ease back to the camera's own exposure after the glare passes.
+              brightTicks -= 1;
+              darkTicks = 0;
+              if (brightTicks === 0) setExposure(0);
+            } else {
+              darkTicks = 0;
+            }
+          }
+        }
+
+        let raw: string | null = null;
+        if (detector) {
+          try {
+            const found = await detector.detect(video);
+            raw = found.find((hit) => hit.rawValue)?.rawValue ?? null;
+          } catch {
+            // A browser that refuses the file format is no worse than none.
+            detector = null;
+          }
+        }
+        const deep = attempt % 4 === 1;
+        const startedAt = performance.now();
+
+        // Cheap jsQR first. It is the fastest reader on a clean code.
+        if (!raw) raw = decodeQrText(canvas, false);
+        const jsqrText = raw;
+
+        // ZXing next, on every try. It is the reader that copes with low
+        // contrast, glare and any angle. It reads a sharp square cut from the
+        // middle of the camera picture — the part the box covers — and it is
+        // quick enough to run on each tick once its WebAssembly is loaded.
+        let zxingText: string | null = null;
+        if (!raw) {
+          const side = Math.round(Math.min(video.videoWidth, video.videoHeight) * 0.62);
+          const cx = Math.round((video.videoWidth - side) / 2);
+          const cy = Math.round((video.videoHeight - side) / 2);
+          zxCanvas.width = ZXING_SIZE;
+          zxCanvas.height = ZXING_SIZE;
+          const zxCtx = zxCanvas.getContext("2d", { willReadFrequently: true });
+          if (zxCtx) {
+            zxCtx.drawImage(video, cx, cy, side, side, 0, 0, ZXING_SIZE, ZXING_SIZE);
+            zxingText = await decodeQrTextWithZxing(
+              zxCtx.getImageData(0, 0, ZXING_SIZE, ZXING_SIZE),
+            );
+            if (zxingText) raw = zxingText;
+          }
+        }
+
+        // jsQR clean-up passes last: sharper, turned, pale. Rare now.
+        if (!raw && deep) raw = decodeQrText(canvas, true);
+
+        if (debugRef.current && deep) {
+          const brightness = luma(video);
+          const seen = raw ? ` · text "${raw.slice(0, 28)}"` : "";
+          const which = jsqrText ? "jsQR" : zxingText ? "ZXing" : "none";
+          setDebugLine(
+            `frame ${canvas.width}x${canvas.height} · light ${brightness === null ? "?" : Math.round(brightness)} · read by ${which} · ${Math.round(performance.now() - startedAt)}ms${seen}`,
+          );
+        }
+
+        // Any code reads. Only a school ID opens the gate. A code that is not
+        // one is said out loud on the strip, so a student who holds up a shop
+        // loyalty code sees why nothing happened.
+        const id = parseQrPayload(raw);
+        if (id) {
+          if (otherCodeRef.current) {
+            otherCodeRef.current = null;
+            setOtherCode(null);
+          }
+          void handleCode(id);
+        } else if (raw) {
+          const text = raw.trim().slice(0, 40);
+          if (text !== otherCodeRef.current) {
+            otherCodeRef.current = text;
+            setOtherCode(text);
+          }
+        } else if (otherCodeRef.current) {
+          otherCodeRef.current = null;
+          setOtherCode(null);
+        }
+      } finally {
+        busy = false;
       }
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return;
-      ctx.drawImage(video, 0, 0, width, height);
-      const id = decodeStudentQr(canvas);
-      if (id) void handleCode(id);
-    }, SCAN_INTERVAL_MS);
-    return () => clearInterval(timer);
+    };
+
+    const timer = window.setInterval(() => void run(), SCAN_INTERVAL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
   }, [started, cameraOn, handleCode]);
 
   // ── Dev-only test hook ────────────────────────────────────
@@ -527,7 +817,15 @@ export default function QrTerminalPage() {
     void handleCode(id);
   }, [enrolled, handleCode]);
 
-  useEffect(() => () => reset(), [reset]);
+  // Drop every card timer when the terminal closes.
+  useEffect(
+    () => () => {
+      holdTimersRef.current.forEach((timer) => clearTimeout(timer));
+      holdTimersRef.current.clear();
+      if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
+    },
+    [],
+  );
 
   // ── Settings panel actions ────────────────────────────────
   const refreshStats = useCallback(async () => {
@@ -612,24 +910,36 @@ export default function QrTerminalPage() {
     setStarted(true);
   };
 
-  const allowed = record?.decision.allowed ?? false;
-  const person = record?.person ?? null;
-  const initials = (person?.name ?? "")
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
+  const shown = records.length;
   const stripText = cameraError
     ? cameraError
-    : record
-      ? `${person?.name ?? "Unknown ID"} · record shown`
-      : started
-        ? "Looking for a school ID or a face"
-        : "Ready";
+    : shown === 1
+      ? `${records[0].person?.name ?? "Unknown ID"} · record shown`
+      : shown > 1
+        ? `${shown} students on screen · record shown`
+        : started
+          ? otherCode
+            ? `Not a school ID · ${otherCode}`
+            : "Looking for a school ID or a face"
+          : "Ready";
 
   return (
-    <main className="qk-root">
+    <main
+      className={["qk-root", shown ? "has-record" : "", shown > 1 ? "has-pair" : ""]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {debugLine && <p className="qk-debug">{debugLine}</p>}
+
+      {/* A third code while two cards are still up. The gate asks the student
+          to wait; no card and no log, so nobody is counted twice. */}
+      {waitNotice && (
+        <div className="qk-wait" role="status">
+          <p className="qk-wait-kicker">Two students on screen</p>
+          <p className="qk-wait-title">Please wait</p>
+          <p className="qk-wait-note">Scan again when one card clears.</p>
+        </div>
+      )}
       <section className="qk-stage">
         <video ref={videoRef} className="qk-video" playsInline muted autoPlay />
         <canvas ref={canvasRef} className="qk-hidden" />
@@ -650,7 +960,7 @@ export default function QrTerminalPage() {
           </div>
         </header>
 
-        <div className={`qk-scan ${record ? "is-dim" : ""}`}>
+        <div className={`qk-scan ${shown ? "is-dim" : ""}`}>
           <div className="qk-frame">
             <span className="qk-corner qk-tl" />
             <span className="qk-corner qk-tr" />
@@ -674,7 +984,7 @@ export default function QrTerminalPage() {
 
         {/* While the records load, hold the shape of the card that will appear,
             so the screen never looks empty or frozen. */}
-        {started && !record && enrolled === 0 && (
+        {started && !shown && enrolled === 0 && (
           <div className="qk-skel" aria-hidden>
             <span className="qk-skel-photo" />
             <div className="qk-skel-lines">
@@ -685,73 +995,99 @@ export default function QrTerminalPage() {
           </div>
         )}
 
-        <div className={`qk-strip ${record ? "is-hidden" : ""}`}>
+        <div className={`qk-strip ${shown ? "is-hidden" : ""}`}>
           <span className="qk-dot-pulse" />
           {stripText}
         </div>
       </section>
 
-      <section className={`qk-sheet ${record ? "is-open" : ""}`} aria-hidden={!record}>
-        {record && (
-          <article className="qk-card">
-            <div className="qk-portrait" data-tone={allowed ? "ok" : "no"}>
-              {firstPhotoUrl(person?.photo_url) && !photoFailed ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={firstPhotoUrl(person?.photo_url) ?? ""}
-                  alt={person?.name ?? ""}
-                  onError={() => setPhotoFailed(true)}
-                />
-              ) : (
-                <span className="qk-initials">{initials || "?"}</span>
-              )}
-              <span className="qk-portrait-rail" />
-            </div>
+      <section
+        className={`qk-sheet ${shown ? "is-open" : ""} ${shown > 1 ? "is-pair" : ""}`}
+        aria-hidden={!shown}
+      >
+        <div className={`qk-cards ${shown > 1 ? "is-pair" : ""}`}>
+          {records.map((entry) => {
+            const photo = firstPhotoUrl(entry.person?.photo_url);
+            const photoOk = !!photo && !failedPhotos.includes(photo);
+            const ok = entry.decision.allowed;
+            return (
+              <article className="qk-card" key={entry.key}>
+                {/* Blue band: the time this student came in. */}
+                <div className="qk-id-band">
+                  <span className="qk-band-label">Time in</span>
+                  <span className="qk-band-time">{timeLabel(entry.at)}</span>
+                </div>
 
-            <div className="qk-body">
-              <p className="qk-eyebrow">
-                {(person?.uniform_type ?? "") === "guest" ? "Guest pass" : "Student record"}
-                <span> · </span>
-                {record.scannedId}
-                <span> · </span>
-                {record.method === "face" ? "Face" : "School ID"}
-              </p>
-              <h2 className="qk-name">{person?.name ?? "ID not recognised"}</h2>
-              <dl className="qk-meta">
-                <div>
-                  <dt>{person?.uniform_type === "guest" ? "Purpose" : "Course"}</dt>
-                  <dd>{person?.purpose || person?.department || "—"}</dd>
-                </div>
-                <div>
-                  <dt>{person?.uniform_type === "guest" ? "Host" : "Student ID"}</dt>
-                  <dd>{person?.host_name || person?.student_id || "—"}</dd>
-                </div>
-                <div>
-                  <dt>Time in</dt>
-                  <dd>
-                    {new Date(record.at).toLocaleTimeString("en-US", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </dd>
-                </div>
-              </dl>
-              <p className="qk-note">{record.decision.note}</p>
-            </div>
+                {/* Printed-ID shape: the photo on the left, the school logo and
+                    the verdict in the column to its right. */}
+                <div className="qk-id-top">
+                  <div className="qk-portrait" data-tone={ok ? "ok" : "no"}>
+                    {photoOk ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={photo ?? ""}
+                        alt={entry.person?.name ?? ""}
+                        onError={() =>
+                          setFailedPhotos((prev) =>
+                            prev.includes(photo as string) ? prev : [...prev, photo as string],
+                          )
+                        }
+                      />
+                    ) : (
+                      <span className="qk-initials">
+                        {initialsOf(entry.person?.name) || "?"}
+                      </span>
+                    )}
+                  </div>
 
-            <div className="qk-verdict">
-              <span className={`qk-stamp ${allowed ? "is-ok" : "is-no"}`}>
-                {statusTitle(record.decision)}
-              </span>
-              <button type="button" className="qk-next" onClick={reset}>
-                Next student
-              </button>
-            </div>
-          </article>
-        )}
+                  <div className="qk-id-side">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/isufst-logo.png" alt="ISUFST" className="qk-id-logo" />
+                    <span className="qk-id-campus">Dingle Campus</span>
+                    <span className="qk-grant" data-ok={ok}>
+                      {ok ? "Granted" : "Denied"}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="qk-id-no">
+                  <span>{entry.person?.uniform_type === "guest" ? "Host" : "ID No."}</span>
+                  <strong>
+                    {entry.person?.uniform_type === "guest"
+                      ? entry.person?.host_name || entry.scannedId
+                      : entry.person?.student_id || entry.scannedId}
+                  </strong>
+                  {/* Three sharp chevrons past the open end of the strip, as
+                      on the printed ID. */}
+                  <svg
+                    className="qk-id-chevrons"
+                    viewBox="0 0 68 40"
+                    preserveAspectRatio="none"
+                    aria-hidden
+                  >
+                    <path d="M2 2 L18 20 L2 38" />
+                    <path d="M26 2 L42 20 L26 38" />
+                    <path d="M50 2 L66 20 L50 38" />
+                  </svg>
+                </p>
+
+                <div className="qk-id-lines">
+                  <h2 className="qk-name">{entry.person?.name ?? "ID not recognised"}</h2>
+                  <p className="qk-id-course">
+                    {entry.person?.uniform_type === "guest"
+                      ? entry.person?.purpose || "Guest"
+                      : entry.person?.department || "—"}
+                  </p>
+                  {/* The reason shows only when the card says no. */}
+                  {!ok && <p className="qk-note">{entry.decision.note}</p>}
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </section>
 
-      {started && !record && (
+      {started && !shown && (
         <button
           type="button"
           className="qk-gear"

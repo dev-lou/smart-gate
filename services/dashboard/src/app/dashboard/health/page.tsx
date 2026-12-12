@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { Skeleton } from "@/components/Skeleton";
+import Button from "@/components/ui/Button";
 import {
   Activity,
   Camera,
@@ -11,9 +12,8 @@ import {
   Wifi,
   WifiOff,
   AlertTriangle,
-  SearchX,
-  Clock,
-  History,
+  MonitorSmartphone,
+  Clock3,
 } from "lucide-react";
 
 interface Heartbeat {
@@ -36,14 +36,17 @@ function isOnline(hb: Heartbeat, now: number): boolean {
   return now - new Date(hb.updated_at).getTime() < OFFLINE_AFTER_MS;
 }
 
-function formatLastSeen(ts: string): string {
-  const diff = Date.now() - new Date(ts).getTime();
-  const mins = Math.floor(diff / 60000);
+function lastSeen(ts: string): string {
+  const mins = Math.floor((Date.now() - new Date(ts).getTime()) / 60_000);
   if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60) return `${mins} min ago`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return `${hours} h ago`;
   return new Date(ts).toLocaleDateString();
+}
+
+function secondsAgo(now: number, ts: string): number {
+  return Math.max(0, Math.round((now - new Date(ts).getTime()) / 1000));
 }
 
 export default function HealthPage() {
@@ -53,6 +56,7 @@ export default function HealthPage() {
   const [authReady, setAuthReady] = useState(false);
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -71,9 +75,10 @@ export default function HealthPage() {
     });
   }, [router]);
 
-  async function loadHeartbeats() {
+  const loadHeartbeats = useCallback(async (isRefresh = false) => {
     const supabase = getSupabase();
     if (!supabase) return;
+    if (isRefresh) setRefreshing(true);
     setError("");
 
     const { data, error: queryError } = await supabase
@@ -86,29 +91,54 @@ export default function HealthPage() {
     } else {
       setHeartbeats(data ?? []);
     }
+    setNow(Date.now());
     setLoading(false);
-  }
+    setRefreshing(false);
+  }, []);
 
   useEffect(() => {
     if (!authReady) return;
     void loadHeartbeats();
 
-    // Live polling — health page stays current on its own.
-    const poll = setInterval(() => {
+    // The page stays current on its own; the clock drives "just now".
+    const poll = window.setInterval(() => {
       setNow(Date.now());
       void loadHeartbeats();
     }, POLL_INTERVAL_MS);
 
-    return () => clearInterval(poll);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady]);
+    return () => window.clearInterval(poll);
+  }, [authReady, loadHeartbeats]);
 
-  // Single-kiosk deployment: the freshest heartbeat IS the kiosk.
-  // Anything older is a leftover row from a previous install or test
-  // browser (older builds generated a random id per profile).
+  // Single-kiosk deployment: the freshest heartbeat IS the kiosk. Anything
+  // older is a leftover row from a previous install or test browser.
   const live = heartbeats.length > 0 ? heartbeats[0] : null;
   const stale = heartbeats.length > 1 ? heartbeats.slice(1) : [];
-  const liveOnline = live ? isOnline(live, now) : false;
+  const online = live ? isOnline(live, now) : false;
+
+  const rows = live
+    ? [
+        {
+          label: "Camera",
+          value: live.camera_ok ? "Live" : "Not working",
+          tone: live.camera_ok ? "ok" : "no",
+        },
+        { label: "Profiles on the tablet", value: String(live.students_count), tone: "plain" },
+        {
+          label: "Logs waiting to upload",
+          value: String(live.unsynced_logs),
+          tone: live.unsynced_logs > 0 ? "warn" : "plain",
+        },
+        {
+          label: "Last sync",
+          value: live.last_sync ? lastSeen(live.last_sync) : "Never",
+          tone: "plain",
+        },
+        { label: "Heartbeat", value: lastSeen(live.updated_at), tone: "plain" },
+        ...(live.fps !== null
+          ? [{ label: "Frame rate", value: `${Math.round(live.fps)} fps`, tone: "plain" }]
+          : []),
+      ]
+    : [];
 
   return (
     <div>
@@ -117,204 +147,159 @@ export default function HealthPage() {
           <p className="page-kicker">Station health</p>
           <h1 className="page-title">Kiosk health</h1>
           <p className="page-sub">
-            Live status of the Gate 01 kiosk · refreshes every 15 seconds
+            The Gate 01 tablet reports every 60 seconds. This page reads every 15.
           </p>
         </div>
-        <button onClick={loadHeartbeats} className="btn-secondary text-sm flex items-center gap-2">
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+            {live ? `Checked ${secondsAgo(now, live.updated_at)} s ago` : "No report yet"}
+          </span>
+          <Button
+            variant="secondary"
+            icon={<RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />}
+            onClick={() => void loadHeartbeats(true)}
+            disabled={refreshing}
+          >
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {error && (
-        <div className="mb-6 px-4 py-3 rounded-xl text-sm font-bold bg-red-50 border border-red-200 text-red-700">
+        <div className="mb-6 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-semibold text-red-700">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
 
-      {/* Summary — the kiosk, not a fleet */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="stat-card">
-          <div className="flex items-center justify-between mb-4">
-            <p className="stat-label">Kiosk Status</p>
-            {liveOnline ? (
-              <Wifi className="w-5 h-5 text-green-500" />
-            ) : (
-              <WifiOff className="w-5 h-5 text-red-500" />
-            )}
-          </div>
-          <p
-            className={`stat-value ${!live ? "" : liveOnline ? "text-green-600" : "text-red-500"}`}
-          >
-            {!live ? "—" : liveOnline ? "ONLINE" : "OFFLINE"}
-          </p>
-        </div>
-        <div className="stat-card">
-          <div className="flex items-center justify-between mb-4">
-            <p className="stat-label">Camera</p>
-            <Camera className="w-5 h-5 text-surface-400" />
-          </div>
-          <p
-            className={`stat-value ${!live ? "" : live.camera_ok ? "text-green-600" : "text-red-500"}`}
-          >
-            {!live ? "—" : live.camera_ok ? "OK" : "FAIL"}
-          </p>
-        </div>
-        <div className="stat-card">
-          <div className="flex items-center justify-between mb-4">
-            <p className="stat-label">Last Heartbeat</p>
-            <Clock className="w-5 h-5 text-surface-400" />
-          </div>
-          <p className="stat-value">{!live ? "—" : formatLastSeen(live.updated_at)}</p>
-        </div>
-      </div>
-
-      {/* The kiosk */}
       {loading ? (
-        <div
-          className="glass-card p-6"
-          role="status"
-          aria-label="Loading kiosk status"
-        >
-          <div className="flex items-start gap-4">
-            <Skeleton className="h-12 w-12 shrink-0 rounded-xl" />
+        <div className="panel p-6" role="status" aria-label="Loading the kiosk">
+          <div className="flex items-center gap-4">
+            <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-4 w-32 rounded-full" />
               <Skeleton className="h-3 w-20 rounded-full" />
             </div>
-            <Skeleton className="h-6 w-20 rounded-full" />
+            <Skeleton className="h-6 w-24 rounded-full" />
           </div>
-          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-3.5 w-40 rounded-full" />
+              <Skeleton key={i} className="h-4 w-40 rounded-full" />
             ))}
           </div>
         </div>
       ) : !live ? (
-        <div className="glass-card flex flex-col items-center justify-center p-16 text-center">
-          <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">
-            <SearchX className="w-10 h-10 text-surface-300" />
-          </div>
-          <h3 className="text-lg font-bold text-surface-900 mb-1">No Kiosk Reporting</h3>
-          <p className="text-surface-500 font-medium text-sm max-w-sm">
-            The kiosk has not sent a heartbeat yet. Open the kiosk app with internet access — it
-            reports its health every 60 seconds.
+        <div className="panel flex flex-col items-center px-6 py-16 text-center">
+          <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-[#e3eaf5] bg-[#f8fafd]">
+            <MonitorSmartphone className="h-6 w-6 text-slate-400" />
+          </span>
+          <h2 className="text-[16px] font-bold text-slate-900">No kiosk has reported yet</h2>
+          <p className="mt-1.5 max-w-md text-[13px] font-medium leading-relaxed text-slate-500">
+            Open the kiosk app once with internet. The tablet then writes a heartbeat every
+            minute, and this page shows its camera, its queue and its last sync.
           </p>
         </div>
       ) : (
-        <div
-          className={`bg-white rounded-2xl shadow-sm border p-6 ${
-            liveOnline ? "border-surface-200" : "border-red-200 bg-red-50/30"
-          }`}
-        >
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                  liveOnline ? "bg-green-50 text-green-600" : "bg-red-50 text-red-500"
-                }`}
-              >
-                {liveOnline ? <Wifi className="w-5 h-5" /> : <WifiOff className="w-5 h-5" />}
-              </div>
-              <div>
-                <h3 className="font-bold text-surface-900">{live.kiosk_name || "Gate 01"}</h3>
-                <p className="text-surface-400 font-mono text-xs">{live.kiosk_id}</p>
-              </div>
-            </div>
+        <section className="panel">
+          <div className="panel-head">
+            <Wifi className="h-3.5 w-3.5 text-primary-600" />
+            <h2 className="panel-title">Gate 01 · Main entrance</h2>
+            <p className="panel-note">Single-kiosk deployment</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 border-b border-[#eef2f9] px-5 py-5 sm:px-6">
             <span
-              className={`px-3 py-1 rounded-lg text-xs font-bold ${
-                liveOnline ? "bg-green-50 text-green-700" : "bg-red-50 text-red-600"
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${
+                online
+                  ? "border-emerald-100 bg-emerald-50 text-emerald-700"
+                  : "border-red-100 bg-red-50 text-red-600"
               }`}
             >
-              {liveOnline ? "ONLINE" : "OFFLINE"}
+              {online ? <Wifi className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
+            </span>
+            <div className="min-w-0">
+              <p className="text-[15px] font-bold text-slate-900">
+                {live.kiosk_name || "Gate 01 kiosk"}
+              </p>
+              <p className="font-mono text-[11px] font-medium text-slate-400">{live.kiosk_id}</p>
+            </div>
+            <span className="state-badge ml-auto" data-tone={online ? "on" : "off"}>
+              <i />
+              {online ? "Online" : "Offline"}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div className="flex items-center gap-2 text-surface-600 font-medium">
-              <Camera className="w-4 h-4 text-surface-400" />
-              Camera:{" "}
-              <span
-                className={live.camera_ok ? "text-green-600 font-bold" : "text-red-500 font-bold"}
+          <dl className="px-5 sm:px-6">
+            {rows.map((row) => (
+              <div
+                key={row.label}
+                className="flex items-baseline justify-between gap-4 border-b border-[#f1f5fb] py-3 last:border-0"
               >
-                {live.camera_ok ? "OK" : "FAIL"}
-              </span>
-            </div>
-            <div className="text-surface-600 font-medium">
-              Profiles: <span className="font-bold text-surface-900">{live.students_count}</span>
-            </div>
-            <div className="text-surface-600 font-medium">
-              Pending sync:{" "}
-              <span
-                className={`font-bold ${live.unsynced_logs > 0 ? "text-amber-600" : "text-surface-900"}`}
-              >
-                {live.unsynced_logs}
-              </span>
-            </div>
-            <div className="text-surface-600 font-medium">
-              Last sync:{" "}
-              <span className="font-bold text-surface-900">
-                {live.last_sync ? formatLastSeen(live.last_sync) : "—"}
-              </span>
-            </div>
-            <div className="text-surface-600 font-medium">
-              Heartbeat:{" "}
-              <span className="font-bold text-surface-900">{formatLastSeen(live.updated_at)}</span>
-            </div>
-            {live.fps !== null && (
-              <div className="text-surface-600 font-medium">
-                FPS:{" "}
-                <span className="font-mono font-bold text-surface-900">{Math.round(live.fps)}</span>
+                <dt className="text-[12.5px] font-semibold text-slate-500">{row.label}</dt>
+                <dd
+                  className={`font-mono text-[12px] font-semibold tabular-nums ${
+                    row.tone === "ok"
+                      ? "text-emerald-700"
+                      : row.tone === "no"
+                        ? "text-red-600"
+                        : row.tone === "warn"
+                          ? "text-amber-700"
+                          : "text-slate-800"
+                  }`}
+                >
+                  {row.value}
+                </dd>
               </div>
-            )}
-          </div>
+            ))}
+          </dl>
 
           {live.last_error && (
-            <div className="mt-4 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4" />
+            <div className="m-5 flex items-start gap-2 rounded-lg border-l-2 border-[#c8a45c] bg-[#fdf9f0] px-3.5 py-2.5 text-[12px] font-medium text-[#6b5220] sm:mx-6">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               Last error: {live.last_error}
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {/* Older rows are leftovers, not a fleet — collapsed out of the way */}
       {stale.length > 0 && (
-        <div className="glass-card mt-6 p-6">
-          <div className="flex items-center gap-2.5 mb-2">
-            <History className="w-4 h-4 text-surface-400" />
-            <h3 className="font-bold text-surface-900 text-sm">
-              {stale.length} older record{stale.length === 1 ? "" : "s"} — not live kiosks
-            </h3>
+        <section className="mt-6 panel">
+          <div className="panel-head">
+            <Activity className="h-3.5 w-3.5 text-slate-500" />
+            <h2 className="panel-title">
+              {stale.length} older record{stale.length === 1 ? "" : "s"}
+            </h2>
+            <p className="panel-note">Not live kiosks</p>
           </div>
-          <p className="text-xs text-surface-500 font-medium mb-4">
-            Leftover rows from previous installs or test browsers (older builds made a random id per
-            profile). The card above is the real kiosk. Clear these rows in Supabase to empty this
-            list:{" "}
-            <code className="font-mono bg-surface-100 px-1.5 py-0.5 rounded">
-              delete from kiosk_heartbeats where kiosk_id != &apos;gate-01&apos;
-            </code>
-          </p>
-          <div className="divide-y divide-surface-50">
+          <div className="px-5 py-2 sm:px-6">
+            <p className="py-3 text-[12.5px] font-medium leading-relaxed text-slate-500">
+              Leftover rows from a previous install or a test browser. The card above is the real
+              kiosk. To clear them, run this in Supabase:{" "}
+              <code className="rounded bg-[#f2f6fc] px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
+                delete from kiosk_heartbeats where kiosk_id != &apos;gate-01&apos;
+              </code>
+            </p>
             {stale.map((hb) => (
               <div
                 key={hb.kiosk_id}
-                className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                className="flex items-center justify-between gap-3 border-t border-[#f1f5fb] py-3"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Activity className="w-4 h-4 text-surface-300 shrink-0" />
-                  <span className="font-bold text-surface-700 truncate">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Clock3 className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                  <span className="truncate text-[13px] font-bold text-slate-700">
                     {hb.kiosk_name || "Unnamed"}
                   </span>
-                  <span className="font-mono text-xs text-surface-400 truncate">{hb.kiosk_id}</span>
-                </div>
-                <span className="text-xs font-semibold text-surface-400 shrink-0">
-                  last seen {formatLastSeen(hb.updated_at)}
+                  <span className="truncate font-mono text-[11px] text-slate-400">
+                    {hb.kiosk_id}
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono text-[10.5px] font-medium text-slate-400">
+                  {lastSeen(hb.updated_at)}
                 </span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

@@ -31,6 +31,25 @@
   display: none;
 }
 
+/* Debug read-out, only with ?debug=1 in the address. */
+.qk-debug {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 30;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(4, 12, 26, 0.82);
+  color: #eaf1ff;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ── Stage: the whole screen ───────────────────────────────────────── */
 .qk-stage {
   position: absolute;
@@ -154,10 +173,25 @@
 
 .qk-frame {
   position: relative;
-  width: min(80vmin, 660px);
+  /* Both axes in one clamp: a short screen shrinks the frame as a square,
+     never as a squashed rectangle. */
+  width: min(80vmin, 660px, 90vw, 66vh);
   aspect-ratio: 1;
-  max-width: 90vw;
-  max-height: 66vh;
+}
+
+/* A record card shares the screen with the frame, so the frame gives way
+   to a size that balances the card. Phone and wide tablet set their own. */
+.qk-root.has-record .qk-frame {
+  width: min(42vh, 50vw);
+  max-height: 42vh;
+}
+
+/* A tall tablet puts the card at the foot. Lift the frame so the card never
+   covers it. */
+@media (min-width: 700px) and (max-aspect-ratio: 6/5) {
+  .qk-root.has-record .qk-scan {
+    padding-bottom: 44vh;
+  }
 }
 
 .qk-corner {
@@ -390,8 +424,8 @@
 }
 
 /* ── Record sheet ─────────────────────────────────────────────────── */
-/* Rounded floating card. The white ground is not flat: a fine halftone
-   dot grid sits on a soft top-to-bottom blue tint. */
+/* The sheet is only a holder. The card is the white ground, so no white
+   panel shows around it. */
 .qk-sheet {
   position: absolute;
   left: clamp(8px, 1vw, 16px);
@@ -399,17 +433,7 @@
   bottom: clamp(8px, 1vw, 16px);
   z-index: 5;
   max-height: 64%;
-  padding: clamp(18px, 2.6vh, 30px) clamp(18px, 2.8vw, 46px) clamp(18px, 2.6vh, 30px);
-  border: 1px solid rgba(11, 42, 91, 0.08);
-  border-radius: clamp(20px, 3vh, 30px);
-  background-color: #fff;
-  background-image:
-    radial-gradient(circle at center, rgba(11, 42, 91, 0.11) 1.1px, transparent 1.2px),
-    linear-gradient(180deg, #ffffff 0%, #ffffff 46%, #eef3fd 100%);
-  background-size: 16px 16px, 100% 100%;
-  box-shadow:
-    0 -18px 50px rgba(4, 16, 40, 0.42),
-    0 2px 0 rgba(255, 255, 255, 0.7) inset;
+  padding: 0;
   transform: translateY(115%);
   transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -418,31 +442,160 @@
   transform: translateY(0);
 }
 
-.qk-sheet::before {
-  content: "";
-  position: absolute;
-  inset: 0 22px auto;
-  height: 4px;
-  border-radius: 0 0 4px 4px;
-  background: linear-gradient(90deg, var(--navy), var(--blue) 45%, var(--gold));
-}
-
-.qk-card {
+.qk-cards {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: clamp(16px, 2.2vw, 32px);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: clamp(10px, 1.6vw, 22px);
 }
 
+/* Two students share the sheet, side by side. */
+.qk-cards.is-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* A grid item keeps its content width by default. Zero it, or one long
+   label pushes the second card off the screen edge. */
+.qk-cards > * {
+  min-width: 0;
+}
+
+/* One student is one ID card, taller than it is wide. Top to bottom: the
+   printed header, the square photo, the ID number, the name, the course bar
+   and the verdict. The card keeps this shape on every screen. */
+.qk-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 300px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(11, 42, 91, 0.16);
+  border-radius: clamp(12px, 1.8vh, 18px);
+  background: #fff;
+  box-shadow:
+    0 18px 44px rgba(4, 16, 40, 0.46),
+    0 2px 10px rgba(4, 16, 40, 0.3);
+}
+
+/* The blue band across the top of the card, in place of a grey header. */
+.qk-id-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(5px, 0.9vh, 8px) clamp(10px, 1.5vw, 16px);
+  gap: clamp(6px, 1vw, 10px);
+  background: linear-gradient(90deg, var(--navy) 0%, var(--blue) 100%);
+  border-bottom: 2px solid var(--gold);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  font-size: clamp(9px, 1.1vh, 11px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* "Time in" label, then the time itself. */
+.qk-band-label {
+  font-size: clamp(8.5px, 1.05vh, 10.5px);
+  letter-spacing: 0.2em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.qk-band-time {
+  font-size: clamp(11px, 1.4vh, 13.5px);
+  letter-spacing: 0.08em;
+}
+
+/* Photo on the left, logo and verdict on the right, as on the printed ID. */
+.qk-id-top {
+  display: flex;
+  align-items: stretch;
+  gap: clamp(8px, 1.4vw, 14px);
+  padding: clamp(10px, 1.6vh, 16px) clamp(10px, 1.5vw, 16px) clamp(8px, 1.2vh, 12px);
+}
+
+.qk-id-side {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  /* The logo, the campus line and the stamp are centred on one axis in
+     the right column. */
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 2px 0 0;
+  text-align: center;
+}
+
+/* The school fish logo, the one the admin rail uses. A little narrower
+   than the column, so it sits centred with room on both sides. */
+.qk-id-logo {
+  width: 90%;
+  aspect-ratio: 400 / 230;
+  object-fit: contain;
+}
+
+/* Campus line, under the logo. Bold, so it reads at a glance. It wraps
+   on a narrow card instead of running over the edge. */
+.qk-id-campus {
+  max-width: 100%;
+  /* Breathing room above and below the campus line. */
+  margin-block: clamp(9px, 1.4vh, 13px);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 800;
+  font-size: clamp(8.5px, 1.05vh, 10px);
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--navy);
+}
+
+/* Half a card is too narrow for one line, so the campus wraps there. */
+.qk-cards.is-pair .qk-id-campus {
+  margin-block: 6px;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  white-space: normal;
+}
+
+/* The verdict word, under the logo. It sits clear of the photo and tilts
+   like a hand stamp. */
+.qk-grant {
+  margin: 0;
+  padding: clamp(3px, 0.5vh, 5px) clamp(7px, 1.2vw, 11px);
+  border-radius: 4px;
+  background: var(--navy);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  font-size: clamp(9.5px, 1.3vh, 12.5px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff;
+  transform: rotate(-5deg);
+}
+
+.qk-grant[data-ok="false"] {
+  background: var(--no);
+}
+
+/* Square on every screen: an ID photo, not a wide band. */
 .qk-portrait {
   position: relative;
-  width: clamp(96px, 19vh, 176px);
-  aspect-ratio: 4 / 5;
+  flex: 0 0 auto;
+  width: 66%;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
-  border: 1px solid rgba(11, 42, 91, 0.12);
-  border-radius: clamp(14px, 2.2vh, 22px);
+  border: 1px solid rgba(11, 42, 91, 0.18);
+  border-radius: clamp(6px, 1vh, 10px);
   background: var(--blue-soft);
-  box-shadow: 0 12px 28px rgba(11, 42, 91, 0.18);
+  box-shadow: 0 2px 6px rgba(11, 42, 91, 0.14);
 }
 
 .qk-portrait img {
@@ -457,123 +610,138 @@
   display: grid;
   place-items: center;
   font-family: "Source Serif 4", Georgia, serif;
-  font-size: clamp(30px, 6vh, 54px);
+  font-size: clamp(24px, 4.4vh, 40px);
   color: var(--navy);
   opacity: 0.55;
 }
 
-.qk-portrait-rail {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: var(--blue);
-}
-
-.qk-portrait[data-tone="no"] .qk-portrait-rail {
-  background: var(--no);
-}
-
-.qk-body {
-  min-width: 0;
-}
-
-.qk-eyebrow {
-  margin: 0;
-  font-family: "JetBrains Mono", monospace;
-  font-size: clamp(10px, 1.25vh, 12.5px);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--blue);
-}
-
-.qk-name {
-  margin: 6px 0 12px;
-  font-family: "Source Serif 4", Georgia, serif;
-  font-weight: 600;
-  font-size: clamp(27px, 4.9vh, 48px);
-  line-height: 1.04;
-  letter-spacing: -0.012em;
-  color: var(--navy);
-  overflow-wrap: anywhere;
-}
-
-.qk-meta {
+.qk-id-lines {
   display: flex;
-  flex-wrap: wrap;
-  gap: clamp(16px, 2.6vw, 40px);
-  margin: 0 0 10px;
+  flex-direction: column;
+  gap: clamp(6px, 0.9vh, 10px);
+  min-width: 0;
+  padding: clamp(10px, 1.5vh, 15px) clamp(10px, 1.5vw, 16px) clamp(12px, 1.7vh, 17px);
 }
 
-.qk-meta dt {
-  margin-bottom: 3px;
+/* The ID number strip, in the shape of the printed one: a white band in a
+   navy frame, the number in front, and three chevrons at the right end. */
+.qk-id-no {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 6px;
+  min-width: 0;
+  /* The printed strip is an open box: lines on three sides, and the
+     chevrons close the right end. With the chevrons it spans about four
+     fifths of the card. */
+  width: 60%;
+  margin: 0 auto 0 clamp(8px, 1.4vw, 14px);
+  padding: clamp(6px, 1vh, 9px) clamp(8px, 1.2vw, 12px);
+  border-top: 4px solid var(--navy);
+  border-bottom: 4px solid var(--navy);
+  border-left: 4px solid var(--navy);
+  background: #fff;
   font-family: "JetBrains Mono", monospace;
-  font-size: clamp(10px, 1.15vh, 12px);
+  font-size: clamp(8.5px, 1.05vh, 10px);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.qk-meta dd {
+.qk-id-no > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+.qk-id-no strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: clamp(12px, 1.6vh, 14.5px);
+  letter-spacing: 0.04em;
+  color: var(--navy);
+}
+
+/* A half card is narrow, so the strip steps down and the chevrons shrink. */
+.qk-cards.is-pair .qk-id-no {
+  gap: 4px;
+  padding-inline: 6px;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+}
+
+.qk-cards.is-pair .qk-id-no strong {
+  font-size: 10.5px;
+}
+
+.qk-cards.is-pair .qk-id-chevrons {
+  width: 34px;
+}
+
+/* Three chevrons past the open right end of the strip. */
+.qk-id-chevrons {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  width: clamp(46px, 6.6vh, 62px);
+  height: 100%;
   margin: 0;
-  font-size: clamp(14px, 1.95vh, 18px);
-  font-weight: 600;
-  color: var(--ink);
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 9;
+  stroke-linejoin: miter;
+}
+
+.qk-name {
+  margin: 0;
+  /* A tight, heavy sans reads best from a distance at the gate. */
+  font-family: "Inter", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(20px, 3.4vh, 32px);
+  line-height: 1.02;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+
+/* The course sits in a solid bar, as the course does on the printed ID. */
+.qk-id-course {
+  max-width: 100%;
+  margin: 0;
+  padding: clamp(4px, 0.7vh, 7px) clamp(8px, 1.2vw, 12px);
+  text-align: center;
+  border-radius: 4px;
+  border: 1px solid rgba(200, 164, 92, 0.55);
+  background-color: var(--navy);
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.08) 0 1px,
+    transparent 1px 7px
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  font-size: clamp(10px, 1.3vh, 13px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .qk-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   margin: 0;
-  font-size: clamp(12.5px, 1.65vh, 15px);
+  overflow: hidden;
+  font-size: clamp(11.5px, 1.45vh, 14px);
+  line-height: 1.3;
   color: var(--muted);
-}
-
-.qk-verdict {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 8px;
-  min-width: clamp(150px, 18vw, 220px);
-}
-
-.qk-stamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 16px;
-  border: 2px solid currentColor;
-  border-radius: clamp(10px, 1.4vh, 14px);
-  font-family: "JetBrains Mono", monospace;
-  font-weight: 700;
-  font-size: clamp(12px, 1.65vh, 15.5px);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.qk-stamp.is-ok {
-  color: var(--navy);
-}
-
-.qk-stamp.is-no {
-  color: var(--no);
-}
-
-.qk-next {
-  padding: clamp(10px, 1.5vh, 14px) clamp(16px, 1.6vw, 22px);
-  border: 1px solid rgba(11, 42, 91, 0.18);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--navy);
-  font-family: "Inter", sans-serif;
-  font-size: clamp(12.5px, 1.6vh, 15px);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.qk-next:hover {
-  background: var(--blue-soft);
 }
 
 /* ── Start screen ──────────────────────────────────────────────────── */
@@ -961,6 +1129,16 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* Small mono label above a panel title. */
+.qk-eyebrow {
+  margin: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10px, 1.25vh, 12px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+
 .qk-drawer-head .qk-eyebrow {
   grid-column: 1 / -1;
 }
@@ -1306,22 +1484,538 @@
 }
 
 @media (max-aspect-ratio: 1/1), (max-width: 780px) {
-  .qk-card {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .qk-verdict {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    min-width: 0;
-  }
   .qk-frame {
     width: min(88vw, 460px);
     max-height: 62vh;
   }
   .qk-scan {
     padding: 76px 14px 116px;
+  }
+}
+
+/* ── Record card, narrow screens ──────────────────────────────────────
+   Portrait tablet and phone. The card becomes a short bar at the foot,
+   and the camera frame moves up so the face stays in view while the
+   verdict is on screen. The card never grows past 40% of the height. */
+@media (max-width: 699px), (max-aspect-ratio: 5/6) {
+  .qk-sheet {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    max-height: 50%;
+    overflow-y: auto;
+    transform: translateY(calc(100% + 24px));
+  }
+
+  .qk-id-band {
+    font-size: 8.5px;
+    letter-spacing: 0.16em;
+  }
+
+  .qk-name {
+    font-size: clamp(17px, 4.6vw, 23px);
+  }
+
+  .qk-id-course {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+  }
+
+  .qk-note {
+    font-size: 11px;
+  }
+
+  .qk-grant {
+    padding: 3px 7px;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+  }
+
+  /* The card carries more height on a phone, so the text block gets
+     more room and a larger name. */
+  .qk-id-lines {
+    gap: 8px;
+    padding-block: 14px 18px;
+  }
+
+  .qk-name {
+    font-size: clamp(19px, 5vw, 26px);
+  }
+
+  /* Camera stays on. The frame parks just above the card. */
+  .qk-root.has-record .qk-scan {
+    justify-content: flex-end;
+    padding: 58px 12px 48vh;
+  }
+
+  .qk-root.has-record .qk-scan.is-dim {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Tall box, not a square: more room to line up the ID. */
+  .qk-root.has-record .qk-frame {
+    width: min(78vw, 300px);
+    aspect-ratio: 4 / 5;
+    max-height: none;
+  }
+
+  .qk-root.has-record .qk-scan-copy {
+    display: none;
+  }
+
+  .qk-skel {
+    display: none;
+  }
+}
+
+/* ── Record card, wide screens ────────────────────────────────────────
+   Tablet in landscape, laptop and wall panel. The card docks to the
+   right edge as a tall panel, so the camera keeps the left half and
+   the student can still see the frame while the verdict is up. */
+@media (min-width: 700px) and (min-aspect-ratio: 6/5) {
+  .qk-sheet {
+    left: auto;
+    top: clamp(78px, 11vh, 108px);
+    right: clamp(10px, 1.2vw, 22px);
+    bottom: auto;
+    width: min(376px, 34vw);
+    max-height: calc(100% - 100px);
+    overflow-y: auto;
+    transform: translateX(calc(100% + 40px));
+  }
+
+  .qk-sheet.is-open {
+    transform: none;
+  }
+
+  .qk-portrait {
+    width: 56%;
+  }
+
+  .qk-name {
+    font-size: clamp(19px, 2.5vh, 24px);
+  }
+
+  .qk-note {
+    font-size: 11.5px;
+  }
+
+  .qk-grant {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+
+  /* Give the panel its own column; the frame centres in the rest. */
+  .qk-root.has-record .qk-scan {
+    padding-right: calc(min(376px, 34vw) + 26px);
+  }
+
+  .qk-root.has-record .qk-scan.is-dim {
+    opacity: 1;
+    transform: none;
+  }
+
+  .qk-root.has-record .qk-frame {
+    width: min(44vh, 34vw);
+    max-height: 44vh;
+  }
+
+  .qk-root.has-record .qk-scan-copy {
+    display: none;
+  }
+
+  .qk-skel {
+    left: auto;
+    right: clamp(10px, 1.2vw, 22px);
+    width: min(376px, 34vw);
+  }
+}
+
+/* Short screens: a phone on its side has less height than the panel
+   needs, so the panel tightens instead of scrolling. */
+@media (min-width: 700px) and (min-aspect-ratio: 6/5) and (max-height: 460px) {
+  .qk-sheet {
+    top: 12px;
+    max-height: calc(100% - 24px);
+  }
+
+  .qk-portrait {
+    width: 96px;
+  }
+
+  .qk-id-logo {
+    width: 78px;
+  }
+
+  .qk-name {
+    font-size: 18px;
+  }
+
+  .qk-note {
+    font-size: 10.5px;
+  }
+}
+
+/* ── Phone type scale ─────────────────────────────────────────────────
+   Viewport-height sizing grows too fast on a tall phone. These sizes
+   key off the screen width instead, so nothing spills or shouts. */
+@media (max-width: 520px) {
+  .qk-topbar {
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .qk-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+  }
+
+  .qk-school {
+    font-size: 8.5px;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+  }
+
+  /* The gate line repeats below the frame, so the top bar keeps only
+     the school name and the clock on a narrow screen. */
+  .qk-sub {
+    display: none;
+  }
+
+  .qk-status {
+    flex: none;
+  }
+
+  .qk-clock {
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .qk-start {
+    gap: 8px;
+    padding: 14px 16px;
+  }
+
+  .qk-crest {
+    width: clamp(104px, 30vw, 150px);
+  }
+
+  .qk-start-overline {
+    font-size: 8px;
+    line-height: 1.4;
+    letter-spacing: 0.16em;
+  }
+
+  .qk-start-title {
+    font-size: clamp(32px, 11vw, 46px);
+  }
+
+  .qk-start-sub {
+    font-size: 8.5px;
+    letter-spacing: 0.2em;
+  }
+
+  .qk-cta {
+    font-size: 8.5px;
+    letter-spacing: 0.18em;
+  }
+
+  .qk-start-foot {
+    gap: 6px 10px;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+  }
+
+  .qk-watermark {
+    right: -10%;
+    bottom: -10%;
+    font-size: 46vh;
+  }
+
+  .qk-scan {
+    padding: 64px 12px 92px;
+  }
+
+  .qk-scan-title {
+    font-size: 18px;
+  }
+
+  .qk-scan-kicker {
+    margin-bottom: 7px;
+    font-size: 8px;
+    letter-spacing: 0.16em;
+  }
+
+  .qk-scan-hint {
+    font-size: 8px;
+    letter-spacing: 0.14em;
+  }
+
+  /* The frame takes the whole upper middle of a phone screen. A student can
+     hold the ID anywhere inside it; a small frame made people chase the
+     corners and made a big code look like it did not fit. */
+  .qk-frame {
+    /* One clamp on both axes, so the frame stays a square on a phone held
+       upright and on one held on its side. */
+    width: min(92vw, 440px, 54vh);
+    max-height: none;
+  }
+
+  .qk-scan {
+    gap: 10px;
+  }
+
+  .qk-strip {
+    padding: 0 12px;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    text-align: center;
+  }
+
+  .qk-gear {
+    right: 12px;
+    bottom: 12px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .qk-drawer {
+    padding: 16px;
+  }
+
+  .qk-drawer-title {
+    font-size: 22px;
+  }
+
+  .qk-modal {
+    padding: 16px;
+  }
+
+  .qk-modal-title {
+    font-size: 21px;
+  }
+
+  .qk-queue {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .qk-queue-count {
+    min-width: 44px;
+    padding: 7px;
+    font-size: 20px;
+  }
+
+  .qk-queue-note {
+    font-size: 11.5px;
+  }
+
+  .qk-rows dd {
+    font-size: 13px;
+  }
+}
+
+/* ── Two students on screen ──────────────────────────────────────────
+   A second code reads while the first card is still up. Both cards share
+   one sheet at the foot of the screen, side by side, so one screen shows
+   the whole gate. Each card drops to its short form. */
+.qk-sheet.is-pair {
+  left: clamp(8px, 1vw, 16px);
+  right: clamp(8px, 1vw, 16px);
+  top: auto;
+  bottom: clamp(8px, 1vw, 16px);
+  width: auto;
+  max-height: 52%;
+  padding: 0;
+  overflow-y: auto;
+  transform: translateY(calc(100% + 24px));
+}
+
+.qk-sheet.is-pair.is-open {
+  transform: none;
+}
+
+/* Half a sheet holds two ID cards side by side, so each card is narrow and
+   its text steps down one size. The photo stays square. */
+.qk-cards.is-pair .qk-card {
+  max-width: none;
+}
+
+.qk-cards.is-pair .qk-portrait {
+  width: 62%;
+}
+
+.qk-cards.is-pair .qk-id-top {
+  padding-block: 14px;
+}
+
+.qk-cards.is-pair .qk-id-lines {
+  gap: 10px;
+  padding-block: 20px 28px;
+}
+
+/* A half card carries more height, with more room for the name and the
+   course bar. */
+.qk-cards.is-pair .qk-id-band {
+  padding-block: 7px;
+}
+
+.qk-cards.is-pair .qk-id-no {
+  padding-block: 9px;
+}
+
+.qk-cards.is-pair .qk-name {
+  font-size: clamp(15px, 2.4vw, 21px);
+}
+
+.qk-cards.is-pair .qk-id-band {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+
+.qk-cards.is-pair .qk-id-no {
+  font-size: 8px;
+  gap: 4px;
+}
+
+.qk-cards.is-pair .qk-id-no strong {
+  font-size: clamp(9.5px, 1.3vh, 11px);
+}
+
+.qk-cards.is-pair .qk-name {
+  font-size: clamp(14px, 2.2vw, 20px);
+}
+
+.qk-cards.is-pair .qk-id-course {
+  padding: 2px 6px;
+  font-size: clamp(8.5px, 1.2vh, 10.5px);
+  letter-spacing: 0.1em;
+}
+
+.qk-cards.is-pair .qk-note {
+  -webkit-line-clamp: 3;
+  font-size: clamp(9px, 1.3vh, 11px);
+}
+
+.qk-cards.is-pair .qk-grant {
+  padding: 2px 5px;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  transform: rotate(-6deg);
+}
+
+
+/* The camera frame gives the taller sheet its room. */
+@media (max-width: 699px), (max-aspect-ratio: 5/6) {
+  .qk-root.has-pair .qk-scan {
+    padding: 58px 12px 38vh;
+  }
+
+  /* Two cards leave the top free, so the box takes the full width and
+     more height. */
+  .qk-root.has-pair .qk-frame {
+    width: min(94vw, 380px);
+    aspect-ratio: 5 / 6;
+    max-height: none;
+  }
+}
+
+@media (min-width: 700px) and (min-aspect-ratio: 6/5) {
+  .qk-root.has-pair .qk-scan {
+    padding-right: 40px;
+    padding-bottom: 30vh;
+  }
+
+  .qk-root.has-pair .qk-frame {
+    width: min(42vh, 32vw);
+  }
+}
+
+/* ── Please wait ─────────────────────────────────────────────────────
+   A third student scans before a card clears. This note says so, then
+   goes away by itself. No card and no log are made. */
+.qk-wait {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 8;
+  width: min(420px, 88vw);
+  padding: clamp(16px, 2.4vh, 24px) clamp(16px, 2.6vw, 26px) clamp(14px, 2.2vh, 22px);
+  border: 1px solid rgba(11, 42, 91, 0.12);
+  border-radius: clamp(16px, 2.4vh, 22px);
+  background-color: #fff;
+  background-image:
+    radial-gradient(circle at center, rgba(11, 42, 91, 0.11) 1.1px, transparent 1.2px),
+    linear-gradient(180deg, #ffffff 0%, #eef3fd 100%);
+  background-size: 16px 16px, 100% 100%;
+  box-shadow: 0 24px 60px rgba(4, 16, 40, 0.42);
+  text-align: center;
+  transform: translate(-50%, -50%);
+  animation: qk-wait-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-wait::before {
+  content: "";
+  position: absolute;
+  inset: 0 22px auto;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, var(--navy), var(--blue) 45%, var(--gold));
+}
+
+.qk-wait-kicker {
+  margin: 0 0 6px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.2vh, 11px);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+
+.qk-wait-title {
+  margin: 0;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(26px, 3.6vh, 36px);
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+  color: var(--navy);
+}
+
+.qk-wait-note {
+  margin: 8px 0 0;
+  font-size: clamp(13px, 1.7vh, 15px);
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* ── Short wide screens ──────────────────────────────────────────────
+   A phone on its side, or a low wall panel. The cards keep the photo on
+   top, but the photo becomes a short band so the facts and the verdict
+   still fit under it. */
+@media (max-height: 520px) {
+  .qk-sheet.is-pair {
+    max-height: 80%;
+  }
+
+  .qk-cards.is-pair .qk-portrait {
+    width: 92px;
+  }
+
+  .qk-cards.is-pair .qk-note {
+    display: none;
+  }
+}
+
+@keyframes qk-wait-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
   }
 }

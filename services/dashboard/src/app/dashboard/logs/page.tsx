@@ -6,9 +6,7 @@ import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { TableSkeleton } from "@/components/Skeleton";
 import {
-  Calendar,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
   RefreshCw,
   XCircle,
@@ -21,14 +19,15 @@ import {
 } from "lucide-react";
 import {
   collapseRepeats,
-  countArrivals,
   formatRelative,
-  formatScanClock,
   formatScanTime,
-  summarizeDay,
   type AccessLogLike,
 } from "@/lib/attendance";
 import { displayDecision } from "@/lib/decisionText";
+import { personName } from "@/lib/personName";
+import Button from "@/components/ui/Button";
+import Segmented from "@/components/ui/Tabs";
+import Select from "@/components/ui/Select";
 
 interface AccessLog {
   id: string;
@@ -54,8 +53,6 @@ export default function LogsPage() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<"all" | "granted" | "denied">("all");
   const [dateRange, setDateRange] = useState("24h");
-  const [rangeOpen, setRangeOpen] = useState(false);
-  const rangeRef = useRef<HTMLDivElement>(null);
   const RANGES = [
     { value: "1h", label: "Last hour" },
     { value: "24h", label: "Last 24 hours" },
@@ -90,23 +87,6 @@ export default function LogsPage() {
   useEffect(() => {
     if (authReady) void loadLogs();
   }, [authReady, filter, dateRange]);
-
-  // Close the range menu on outside click / Escape.
-  useEffect(() => {
-    if (!rangeOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (rangeRef.current && !rangeRef.current.contains(e.target as Node)) setRangeOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setRangeOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [rangeOpen]);
 
   async function loadLogs() {
     const supabase = getSupabase();
@@ -169,8 +149,6 @@ export default function LogsPage() {
     setLoading(false);
   }
 
-  const attendance = summarizeDay(todayGrants, new Date());
-  const arrivals = countArrivals(attendance);
   // 008 entries-today: distinct persons granted today (entry-only, no IN/OUT).
   const entriesToday = useMemo(() => {
     const seen = new Map<string, { name: string; type: string }>();
@@ -258,7 +236,6 @@ export default function LogsPage() {
       "Method",
       "Direction",
       "Status",
-      "Confidence %",
       "Reason Code",
       "Decision",
     ];
@@ -273,8 +250,7 @@ export default function LogsPage() {
         l.person_type || "",
         l.method,
         l.direction || "",
-        l.success ? "GRANTED" : "DENIED",
-        l.confidence !== null ? Math.round(l.confidence * 100) : "",
+        l.success ? "Granted" : "Denied",
         (l as AccessLog).reason_code || "",
         displayDecision(l as AccessLog),
       ]
@@ -342,18 +318,17 @@ export default function LogsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
+            variant="primary"
+            icon={<FileText className="h-4 w-4" />}
             onClick={() => setReportOpen(true)}
             disabled={loading || visibleLogs.length === 0}
-            className="btn-primary text-sm flex items-center gap-2 disabled:opacity-50"
           >
-            <FileText className="w-4 h-4" />
-            Generate Report
-          </button>
-          <button onClick={loadLogs} className="btn-secondary text-sm flex items-center gap-2">
-            <RefreshCw className="w-4 h-4" />
+            Generate report
+          </Button>
+          <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={loadLogs}>
             Refresh
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -363,133 +338,40 @@ export default function LogsPage() {
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-6">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-surface-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative flex-1 lg:max-w-sm">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, type, method, or reason..."
-            className="input-field pl-10"
+            placeholder="Search name, type, method or reason"
+            className="form-input pl-9"
           />
         </div>
-        <div className="flex gap-2">
-          {(["all", "granted", "denied"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-4 py-2 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 ${
-                filter === f
-                  ? "bg-primary-600 text-white shadow-md"
-                  : "bg-white border border-surface-200 text-surface-700 hover:bg-surface-50"
-              }`}
-            >
-              {f === "granted" && <CheckCircle2 className="w-4 h-4" />}
-              {f === "denied" && <XCircle className="w-4 h-4" />}
-              {f === "all" ? "All" : f === "granted" ? "Granted" : "Denied"}
-            </button>
-          ))}
-        </div>
-
-        <div ref={rangeRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setRangeOpen((o) => !o)}
-            aria-haspopup="listbox"
-            aria-expanded={rangeOpen}
-            className="px-4 py-2 bg-white border border-surface-200 rounded-xl text-surface-900 font-bold text-sm flex items-center gap-2 hover:bg-surface-50 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-          >
-            <Calendar className="w-4 h-4 text-surface-400" />
-            {RANGES.find((r) => r.value === dateRange)?.label}
-            <ChevronDown
-              className={`w-4 h-4 text-surface-400 transition-transform ${rangeOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {rangeOpen && (
-            <div
-              role="listbox"
-              className="absolute right-0 z-30 mt-2 w-44 bg-white border border-surface-200 rounded-xl shadow-lg overflow-hidden py-1"
-            >
-              {RANGES.map((r) => (
-                <button
-                  key={r.value}
-                  type="button"
-                  role="option"
-                  aria-selected={dateRange === r.value}
-                  onClick={() => {
-                    setDateRange(r.value);
-                    setRangeOpen(false);
-                  }}
-                  className={`w-full text-left px-4 py-2 text-sm font-bold transition-colors ${
-                    dateRange === r.value
-                      ? "bg-primary-50 text-primary-700"
-                      : "text-surface-700 hover:bg-surface-50"
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <Segmented
+          value={filter}
+          onValueChange={(next) => setFilter(next as "all" | "granted" | "denied")}
+          items={[
+            { value: "all", label: "All" },
+            { value: "granted", label: "Granted" },
+            { value: "denied", label: "Denied" },
+          ]}
+          ariaLabel="Result filter"
+        />
+        <Select
+          value={dateRange}
+          onChange={setDateRange}
+          options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
+          ariaLabel="Date range"
+          className="lg:w-52"
+        />
       </div>
-
-      {/* Today's attendance — one arrival per session, per person. A student
-          crossing twice a day is normal, so this is the reading that matters;
-          the table below stays the raw audit trail. */}
-      {attendance.length > 0 && (
-        <div className="panel mb-6">
-          <div className="px-5 py-4 border-b border-surface-100 flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-black text-surface-900 tracking-tight uppercase">
-                Today&apos;s Attendance
-              </h2>
-              <p className="text-surface-500 font-medium text-xs mt-0.5">
-                First granted read of each session — counts a morning and an afternoon arrival
-              </p>
-            </div>
-            <span className="text-xs font-bold text-surface-500 shrink-0">
-              {arrivals} arrival{arrivals === 1 ? "" : "s"}
-            </span>
-          </div>
-          <div className="divide-y divide-surface-50">
-            {attendance.map((row) => (
-              <div key={row.name} className="px-5 py-3 flex items-center gap-3 sm:gap-4">
-                <span className="font-bold text-surface-900 text-sm flex-1 min-w-0 truncate">
-                  {row.name}
-                </span>
-                <span className="text-xs font-mono text-surface-400 shrink-0 hidden sm:block">
-                  {row.reads} read{row.reads === 1 ? "" : "s"}
-                </span>
-                <span
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold shrink-0 ${
-                    row.amFirst
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-surface-100 text-surface-400"
-                  }`}
-                >
-                  AM {row.amFirst ? formatScanClock(row.amFirst) : "—"}
-                </span>
-                <span
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold shrink-0 ${
-                    row.pmFirst
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-surface-100 text-surface-400"
-                  }`}
-                >
-                  PM {row.pmFirst ? formatScanClock(row.pmFirst) : "—"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Logs */}
       <div className="panel">
         {loading ? (
-          <TableSkeleton rows={8} cols={7} />
+          <TableSkeleton rows={8} cols={8} />
         ) : visibleLogs.length === 0 ? (
           <div className="p-16 flex flex-col items-center justify-center text-center">
             <div className="w-20 h-20 bg-surface-50 rounded-full flex items-center justify-center mb-4 border border-surface-100">
@@ -520,7 +402,7 @@ export default function LogsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="log-table w-full">
               <thead>
                 <tr className="border-b border-surface-100 bg-surface-50/50">
                   <th className="table-header">Time</th>
@@ -529,7 +411,6 @@ export default function LogsPage() {
                   <th className="table-header">Method</th>
                   <th className="table-header">Direction</th>
                   <th className="table-header">Status</th>
-                  <th className="table-header">Confidence</th>
                   <th className="table-header">Reason</th>
                   <th className="table-header">Decision</th>
                 </tr>
@@ -549,8 +430,8 @@ export default function LogsPage() {
                         {formatRelative(log.device_timestamp)}
                       </span>
                     </td>
-                    <td className="table-cell font-bold text-surface-900">
-                      {log.person_name || "Unknown"}
+                    <td className="table-cell">
+                      <span className="person-name">{personName(log.person_name)}</span>
                     </td>
                     <td className="table-cell text-surface-500 font-medium text-xs">
                       {log.person_type || "—"}
@@ -566,21 +447,14 @@ export default function LogsPage() {
                       </span>
                     </td>
                     <td className="table-cell">
-                      <span
-                        className={`px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 w-max ${
-                          log.success ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"
-                        }`}
-                      >
+                      <span className="status-chip" data-ok={log.success ? "true" : "false"}>
                         {log.success ? (
-                          <CheckCircle2 className="w-3 h-3" />
+                          <CheckCircle2 className="h-3 w-3" />
                         ) : (
-                          <XCircle className="w-3 h-3" />
+                          <XCircle className="h-3 w-3" />
                         )}
-                        {log.success ? "GRANTED" : "DENIED"}
+                        {log.success ? "Granted" : "Denied"}
                       </span>
-                    </td>
-                    <td className="table-cell font-mono font-medium text-xs text-surface-500">
-                      {log.confidence ? `${(log.confidence * 100).toFixed(0)}%` : "—"}
                     </td>
                     <td className="table-cell">
                       {log.reason_code || log.failure_reason ? (
