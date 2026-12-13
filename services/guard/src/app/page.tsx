@@ -7,6 +7,7 @@ import { GuardLoginView } from "./guard-login";
 import Select from "@/components/Select";
 import DateTimeField from "@/components/DateTimeField";
 import CountUp from "@/components/CountUp";
+import SplitText from "@/components/SplitText";
 import {
   ensureFaceBoxDetector,
   detectFaceBoxes,
@@ -2438,7 +2439,7 @@ export default function GuardPage() {
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <div>
                     <p className="page-kicker">Gate 01 · Station home</p>
-                    <h1 className="page-title">Station home</h1>
+                    <SplitText as="h1" className="page-title" text="Station home" />
                     <p className="page-sub">
                       Enroll a visitor, check a pass, or renew one that has expired.
                     </p>
@@ -2658,7 +2659,7 @@ export default function GuardPage() {
                 <div className="flex flex-wrap items-end justify-between gap-4">
                   <div>
                     <p className="page-kicker">Guest records</p>
-                    <h1 className="page-title">Guests</h1>
+                    <SplitText as="h1" className="page-title" text="Guests" />
                     <p className="page-sub">
                       Edit fixes details. Renew extends a pass. Deactivate blocks entry.
                     </p>
@@ -2930,7 +2931,7 @@ export default function GuardPage() {
             <div className="space-y-4">
               <header className="page-head">
                 <p className="page-kicker">Reference</p>
-                <h1 className="page-title">Campus & photo guide</h1>
+                <SplitText as="h1" className="page-title" text="Campus & photo guide" />
                 <p className="page-sub">
                   The photo rules for a clean face match, and who to call at the gate.
                 </p>

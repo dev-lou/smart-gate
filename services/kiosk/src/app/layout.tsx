@@ -9,8 +9,8 @@ import { ConsoleFilterClient } from "@/components/ConsoleFilterClient";
 
 export const metadata: Metadata = {
   title: "Smart Gate — Access Control",
-      description:
-      "Access terminal for the Smart Gate — read the school ID or the face, show the record, keep the log",
+  description:
+    "Access terminal for the Smart Gate — read the school ID or the face, show the record, keep the log",
   manifest: "/manifest.json",
   icons: {
     icon: [{ url: "/icon-192.svg", type: "image/svg+xml" }],
@@ -39,7 +39,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap"
           rel="stylesheet"
         />
         <link rel="apple-touch-icon" href="/icon-192.png" />

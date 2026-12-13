@@ -12,6 +12,7 @@ import Segmented from "@/components/ui/Tabs";
 import Switch from "@/components/ui/Switch";
 import ActionMenu from "@/components/ui/Menu";
 import CountUp from "@/components/ui/CountUp";
+import SplitText from "@/components/ui/SplitText";
 import {
   Users,
   Activity,
@@ -303,7 +304,7 @@ export default function DashboardPage() {
     <div>
       <div className="page-head">
         <p className="page-kicker">Admin console · Gate 01</p>
-        <h1 className="page-title">Campus overview</h1>
+        <SplitText as="h1" className="page-title" text="Campus overview" />
         <p className="page-sub">Records, reads and station health at a glance.</p>
       </div>
 

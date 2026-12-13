@@ -18,6 +18,7 @@ import Select from "@/components/Select";
 import Dialog from "@/components/ui/Dialog";
 import Button from "@/components/ui/Button";
 import DateTimeField from "@/components/ui/DateTimeField";
+import SplitText from "@/components/ui/SplitText";
 import { personName, sentenceCase } from "@/lib/personName";
 import {
   Users,
@@ -461,9 +462,7 @@ export default function StudentsPage() {
     // same warning about a photo with no clear face.
     setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? null : v)));
     void fileHasOneClearFace(file)
-      .then((ok) =>
-        setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? ok : v))),
-      )
+      .then((ok) => setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? ok : v))))
       .catch(() => undefined);
     event.target.value = "";
   }
@@ -523,9 +522,7 @@ export default function StudentsPage() {
         });
         setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? null : v)));
         void fileHasOneClearFace(file)
-          .then((ok) =>
-            setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? ok : v))),
-          )
+          .then((ok) => setGuestFaceOk((prev) => prev.map((v, i) => (i === slotIndex ? ok : v))))
           .catch(() => undefined);
         stopGuestCamera();
       },
@@ -1022,7 +1019,7 @@ export default function StudentsPage() {
       <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="page-kicker">Roster</p>
-          <h1 className="page-title">People</h1>
+          <SplitText as="h1" className="page-title" text="People" />
           <p className="page-sub">
             {loading
               ? "Loading the roster…"
@@ -1233,11 +1230,7 @@ export default function StudentsPage() {
                               >
                                 <Eye className="w-4 h-4" />
                               </button>
-                              <button
-                                onClick={() => openEdit(s)}
-                                title="Edit"
-                                className="icon-btn"
-                              >
+                              <button onClick={() => openEdit(s)} title="Edit" className="icon-btn">
                                 <Pencil className="w-4 h-4" />
                               </button>
                               <button
@@ -1310,11 +1303,7 @@ export default function StudentsPage() {
                     const expiry = g.valid_until ? new Date(g.valid_until) : null;
                     const hasExpiry = !!expiry && !Number.isNaN(expiry.getTime());
                     const expired = hasExpiry && expiry!.getTime() < Date.now();
-                    const guestStatus = !g.is_active
-                      ? "inactive"
-                      : expired
-                        ? "expired"
-                        : "active";
+                    const guestStatus = !g.is_active ? "inactive" : expired ? "expired" : "active";
                     return (
                       <tr
                         key={g.id}
@@ -2293,9 +2282,7 @@ export default function StudentsPage() {
                             {isFilled && guestFaceOk[index] === true ? (
                               <>
                                 <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                <span className="text-xs font-bold text-green-700">
-                                  Face ready
-                                </span>
+                                <span className="text-xs font-bold text-green-700">Face ready</span>
                               </>
                             ) : isFilled && guestFaceOk[index] === false ? (
                               <>
@@ -2314,7 +2301,9 @@ export default function StudentsPage() {
                             ) : (
                               <>
                                 <span className="h-2 w-2 rounded-full bg-surface-300" />
-                                <span className="text-xs font-medium text-surface-500">Pending</span>
+                                <span className="text-xs font-medium text-surface-500">
+                                  Pending
+                                </span>
                               </>
                             )}
                           </div>
@@ -2397,8 +2386,7 @@ export default function StudentsPage() {
                       Guest Information
                     </h3>
                     <p className="mt-1 text-[13px] font-medium text-surface-500">
-                      One guest record, one form: the gate and this console ask for the same
-                      fields.
+                      One guest record, one form: the gate and this console ask for the same fields.
                     </p>
                   </div>
 
@@ -2443,9 +2431,7 @@ export default function StudentsPage() {
                         <input
                           type="text"
                           value={guestForm.purpose}
-                          onChange={(e) =>
-                            setGuestForm((f) => ({ ...f, purpose: e.target.value }))
-                          }
+                          onChange={(e) => setGuestForm((f) => ({ ...f, purpose: e.target.value }))}
                           placeholder="Write the reason for the visit"
                           className="input-field mt-2"
                         />

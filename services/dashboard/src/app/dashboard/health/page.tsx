@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { Skeleton } from "@/components/Skeleton";
 import Button from "@/components/ui/Button";
+import SplitText from "@/components/ui/SplitText";
 import {
   Activity,
   Camera,
@@ -145,7 +146,7 @@ export default function HealthPage() {
       <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="page-kicker">Station health</p>
-          <h1 className="page-title">Kiosk health</h1>
+          <SplitText as="h1" className="page-title" text="Kiosk health" />
           <p className="page-sub">
             The Gate 01 tablet reports every 60 seconds. This page reads every 15.
           </p>
@@ -195,8 +196,8 @@ export default function HealthPage() {
           </span>
           <h2 className="text-[16px] font-bold text-slate-900">No kiosk has reported yet</h2>
           <p className="mt-1.5 max-w-md text-[13px] font-medium leading-relaxed text-slate-500">
-            Open the kiosk app once with internet. The tablet then writes a heartbeat every
-            minute, and this page shows its camera, its queue and its last sync.
+            Open the kiosk app once with internet. The tablet then writes a heartbeat every minute,
+            and this page shows its camera, its queue and its last sync.
           </p>
         </div>
       ) : (

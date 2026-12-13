@@ -26,6 +26,7 @@ import {
 import { displayDecision } from "@/lib/decisionText";
 import { personName } from "@/lib/personName";
 import Button from "@/components/ui/Button";
+import SplitText from "@/components/ui/SplitText";
 import Segmented from "@/components/ui/Tabs";
 import Select from "@/components/ui/Select";
 
@@ -310,7 +311,7 @@ export default function LogsPage() {
       <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="page-kicker">Audit trail</p>
-          <h1 className="page-title">Access logs</h1>
+          <SplitText as="h1" className="page-title" text="Access logs" />
           <p className="page-sub">
             {loading
               ? "Loading events…"
@@ -394,7 +395,10 @@ export default function LogsPage() {
                 Clear filters
               </button>
             ) : (
-              <button onClick={loadLogs} className="btn-primary mt-5 flex items-center gap-2 text-sm">
+              <button
+                onClick={loadLogs}
+                className="btn-primary mt-5 flex items-center gap-2 text-sm"
+              >
                 <RefreshCw className="h-4 w-4" />
                 Check again
               </button>

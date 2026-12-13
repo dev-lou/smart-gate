@@ -25,7 +25,7 @@
   html,
   body {
     @apply text-surface-900;
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -77,14 +77,13 @@
   .panel-head {
     @apply flex items-center gap-2.5 px-5 py-3.5 sm:px-6;
     border-bottom: 1px solid var(--line-soft);
-    background:
-      linear-gradient(180deg, #ffffff 0%, #f7fafe 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #f7fafe 100%);
   }
 
   /* A panel asks a question in the serif voice, the same voice the kiosk uses
      for a name. The mono stays for counts and timestamps only. */
   .panel-title {
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     font-size: 15.5px;
     font-weight: 600;
     letter-spacing: -0.008em;
@@ -118,7 +117,7 @@
 
   .page-title {
     @apply text-[28px] font-semibold leading-[1.06] tracking-[-0.015em] sm:text-[32px];
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     color: var(--ink);
     font-optical-sizing: auto;
   }
@@ -130,7 +129,7 @@
 
   /* Serif display type, set by hand so the family never falls back to Inter. */
   .display-serif {
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     letter-spacing: -0.01em;
   }
 
@@ -189,7 +188,11 @@
     top: -12px;
     width: 104px;
     height: 104px;
-    background-image: radial-gradient(circle at center, rgba(11, 42, 91, 0.2) 1px, transparent 1.1px);
+    background-image: radial-gradient(
+      circle at center,
+      rgba(11, 42, 91, 0.2) 1px,
+      transparent 1.1px
+    );
     background-size: 10px 10px;
     -webkit-mask-image: linear-gradient(135deg, #000 0%, transparent 72%);
     mask-image: linear-gradient(135deg, #000 0%, transparent 72%);
@@ -198,7 +201,7 @@
 
   .stat-value {
     @apply text-[32px] font-semibold leading-none tracking-[-0.02em];
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     color: var(--ink);
     font-variant-numeric: tabular-nums;
   }
@@ -594,7 +597,7 @@
 }
 
 .rail-wordmark {
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 15.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1117,7 +1120,7 @@
   gap: 8px;
   border-radius: 12px;
   border: 1px solid transparent;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -1369,7 +1372,9 @@
   color: #26324a;
   cursor: pointer;
   user-select: none;
-  transition: background-color 90ms linear, color 90ms linear;
+  transition:
+    background-color 90ms linear,
+    color 90ms linear;
 }
 
 .ui-menu-item[data-highlighted] {
@@ -1549,7 +1554,9 @@
   height: var(--active-tab-height, 26px);
   border-radius: 8px;
   background: var(--navy);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.16) inset, 0 6px 14px -8px rgba(11, 42, 91, 0.8);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.16) inset,
+    0 6px 14px -8px rgba(11, 42, 91, 0.8);
   transition:
     left var(--ui-mid) var(--ui-ease),
     width var(--ui-mid) var(--ui-ease);
@@ -1586,7 +1593,9 @@
   background-image:
     radial-gradient(circle at center, rgba(11, 42, 91, 0.085) 1px, transparent 1.1px),
     linear-gradient(180deg, #ffffff 0%, #ffffff 62%, #eef3fd 100%);
-  background-size: 16px 16px, 100% 100%;
+  background-size:
+    16px 16px,
+    100% 100%;
   box-shadow: 0 40px 90px -40px rgba(4, 12, 26, 0.7);
   color: var(--ink, #0f1b2d);
   overflow: hidden;
@@ -1644,7 +1653,7 @@
 
 .ui-dialog-title {
   margin: 0;
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 25px;
   font-weight: 600;
   line-height: 1.08;
@@ -1876,7 +1885,7 @@
 
 .quick-link-title {
   display: block;
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.008em;
@@ -2132,7 +2141,7 @@
 
 .assistant-title {
   display: block;
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 16px;
   font-weight: 600;
   color: var(--navy, #0b2a5b);
@@ -2444,7 +2453,7 @@
 .dt-month {
   flex: 1;
   text-align: center;
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -2922,8 +2931,30 @@ element when the motion ends and hover states still work.
   animation: sg-wipe-right 0.46s 0.04s ease-out backwards;
 }
 
-.page-head .page-title {
-  animation: sg-wipe-up 0.62s 0.09s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+/* The title is split into words and letters. Each letter climbs out of a
+   hidden line, 20 ms after the letter before it, as the reference
+   dashboard does. The heading box itself does not move. */
+@keyframes sg-letter-rise {
+  from {
+    transform: translateY(118%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.split-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+
+.split-ch {
+  display: inline-block;
+  animation: sg-letter-rise 0.85s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 20ms + 60ms);
 }
 
 .page-head .page-sub {
@@ -2932,24 +2963,35 @@ element when the motion ends and hover states still work.
 
 /* Figures land card by card, then each number settles inside its card.
    The digits themselves count up in CountUp. */
+@keyframes sg-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .stat-card {
-  animation: sg-lift-in 0.58s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sg-card-in 0.8s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
 }
 
 .stat-card:nth-child(1) {
-  animation-delay: 0.1s;
-}
-
-.stat-card:nth-child(2) {
   animation-delay: 0.16s;
 }
 
-.stat-card:nth-child(3) {
+.stat-card:nth-child(2) {
   animation-delay: 0.22s;
 }
 
-.stat-card:nth-child(4) {
+.stat-card:nth-child(3) {
   animation-delay: 0.28s;
+}
+
+.stat-card:nth-child(4) {
+  animation-delay: 0.34s;
 }
 
 .stat-card .stat-value {
@@ -2957,8 +2999,19 @@ element when the motion ends and hover states still work.
 }
 
 /* Panels rise, and each header line lands before its body. */
+@keyframes sg-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .panel {
-  animation: sg-lift-in 0.6s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sg-panel-in 0.8s 0.24s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
 }
 
 .panel .panel-head {
@@ -2967,10 +3020,21 @@ element when the motion ends and hover states still work.
 
 /* Rows step in from the left, quick links from the right. Only the first
    six rows carry a delay, so a long table still lands as one motion. */
+@keyframes sg-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .log-row,
 .log-table tbody tr,
 .list-row {
-  animation: sg-step-left 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sg-row-in 0.55s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
 }
 
 .log-row:nth-child(1),
@@ -3048,6 +3112,123 @@ element when the motion ends and hover states still work.
   animation-delay: 0.12s;
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   Rail: icon-only mode
+   The reference console keeps the rail at icons and opens it on a click.
+   The width moves, the labels step aside, and the choice is kept for the
+   next visit.
+   ═══════════════════════════════════════════════════════════════════ */
+.app-rail {
+  transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.rail-toggle {
+  display: none;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #a9bcd8;
+  transition:
+    background-color 0.15s linear,
+    color 0.15s linear;
+}
+
+.rail-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+@media (min-width: 1024px) {
+  .rail-toggle {
+    display: grid;
+  }
+
+  .app-shell[data-rail="mini"] .app-rail {
+    width: 84px;
+  }
+
+  .app-shell[data-rail="mini"] .rail-brand {
+    flex-direction: column;
+    gap: 8px;
+    padding-inline: 0;
+  }
+
+  .app-shell[data-rail="mini"] .rail-wordmark,
+  .app-shell[data-rail="mini"] .rail-sub,
+  .app-shell[data-rail="mini"] .rail-label,
+  .app-shell[data-rail="mini"] .nav-text,
+  .app-shell[data-rail="mini"] .nav-tag,
+  .app-shell[data-rail="mini"] .rail-user-text,
+  .app-shell[data-rail="mini"] .rail-school {
+    display: none;
+  }
+
+  .app-shell[data-rail="mini"] .nav-link {
+    justify-content: center;
+    margin-inline: 12px;
+    padding: 0;
+  }
+
+  .app-shell[data-rail="mini"] .nav-link[aria-current="page"]::before {
+    left: -12px;
+  }
+
+  .app-shell[data-rail="mini"] .rail-user {
+    flex-direction: column;
+    gap: 8px;
+    padding-inline: 0;
+  }
+
+  .app-shell[data-rail="mini"] .rail-foot {
+    padding-inline: 10px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Tables on every page
+   A table row steps in from the left, as a log row does, so the People
+   and Access logs pages move like the overview. Only the first eight rows
+   carry a delay; the rest land together.
+   ═══════════════════════════════════════════════════════════════════ */
+table tbody tr {
+  animation: sg-row-in 0.55s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
+}
+
+table tbody tr:nth-child(1) {
+  animation-delay: 0.24s;
+}
+
+table tbody tr:nth-child(2) {
+  animation-delay: 0.28s;
+}
+
+table tbody tr:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+table tbody tr:nth-child(4) {
+  animation-delay: 0.36s;
+}
+
+table tbody tr:nth-child(5) {
+  animation-delay: 0.4s;
+}
+
+table tbody tr:nth-child(6) {
+  animation-delay: 0.44s;
+}
+
+table tbody tr:nth-child(7) {
+  animation-delay: 0.48s;
+}
+
+table tbody tr:nth-child(8) {
+  animation-delay: 0.52s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rail-brand,
   .rail-label,
@@ -3059,6 +3240,7 @@ element when the motion ends and hover states still work.
   .page-head .page-kicker,
   .page-head .page-title,
   .page-head .page-sub,
+  .split-ch,
   .stat-card,
   .stat-card .stat-value,
   .panel,
@@ -3067,7 +3249,8 @@ element when the motion ends and hover states still work.
   .log-table tbody tr,
   .list-row,
   .quick-link,
-  .chart-bar {
+  .chart-bar,
+  table tbody tr {
     animation: none !important;
   }
 }

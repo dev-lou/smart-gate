@@ -12,7 +12,7 @@
   html,
   body {
     @apply text-surface-900;
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -69,7 +69,7 @@
      JetBrains Mono. The station uses the same two faces, so the gate and the
      kiosk read as one instrument. */
   .display-serif {
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     letter-spacing: -0.01em;
   }
 
@@ -110,7 +110,7 @@
 
   .hero-title {
     @apply mt-2.5 text-[29px] font-semibold leading-[1.06] sm:text-[38px];
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     color: #fff;
     letter-spacing: -0.015em;
   }
@@ -200,7 +200,7 @@
 
   .stat-value {
     @apply mt-2 text-[34px] font-semibold leading-none tracking-[-0.02em];
-    font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     color: var(--sg-navy);
     font-variant-numeric: tabular-nums;
   }
@@ -453,7 +453,7 @@
 }
 
 .rail-wordmark {
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 15.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -791,7 +791,7 @@ button.nav-link[aria-current="page"] {
 }
 
 .page-title {
-  font-family: "Source Serif 4", Georgia, "Times New Roman", serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 28px;
   font-weight: 600;
   line-height: 1.06;
@@ -820,7 +820,7 @@ button.nav-link[aria-current="page"] {
   gap: 8px;
   border: 1px solid transparent;
   border-radius: 12px;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -1080,7 +1080,7 @@ button.nav-link[aria-current="page"] {
 }
 
 .guest-name {
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 14.5px;
   font-weight: 600;
   letter-spacing: -0.006em;
@@ -1212,7 +1212,7 @@ button.nav-link[aria-current="page"] {
 }
 
 .dialog-title {
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.012em;
@@ -1512,7 +1512,7 @@ button.nav-link[aria-current="page"] {
 .dt-month {
   flex: 1;
   text-align: center;
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1933,8 +1933,30 @@ button.nav-link[aria-current="page"] {
   animation: sg-wipe-right 0.46s 0.04s ease-out backwards;
 }
 
-.page-head .page-title {
-  animation: sg-wipe-up 0.62s 0.09s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+/* The title is split into words and letters. Each letter climbs out of a
+   hidden line, 20 ms after the letter before it, as the reference
+   dashboard does. The heading box itself does not move. */
+@keyframes sg-letter-rise {
+  from {
+    transform: translateY(118%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.split-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+
+.split-ch {
+  display: inline-block;
+  animation: sg-letter-rise 0.85s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 20ms + 60ms);
 }
 
 .page-head .page-sub {
@@ -1943,24 +1965,35 @@ button.nav-link[aria-current="page"] {
 
 /* Counters land card by card, then each number settles inside its card.
    The digits themselves count up in CountUp. */
+@keyframes sg-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .stat-card {
-  animation: sg-lift-in 0.58s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sg-card-in 0.8s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
 }
 
 .stat-card:nth-child(1) {
-  animation-delay: 0.1s;
-}
-
-.stat-card:nth-child(2) {
   animation-delay: 0.16s;
 }
 
-.stat-card:nth-child(3) {
+.stat-card:nth-child(2) {
   animation-delay: 0.22s;
 }
 
-.stat-card:nth-child(4) {
+.stat-card:nth-child(3) {
   animation-delay: 0.28s;
+}
+
+.stat-card:nth-child(4) {
+  animation-delay: 0.34s;
 }
 
 .stat-card .stat-value {
@@ -1968,8 +2001,19 @@ button.nav-link[aria-current="page"] {
 }
 
 /* Panels rise, and each header line lands before its body. */
+@keyframes sg-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .panel {
-  animation: sg-lift-in 0.6s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sg-panel-in 0.8s 0.24s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
 }
 
 .panel .panel-head {
@@ -1978,8 +2022,19 @@ button.nav-link[aria-current="page"] {
 
 /* Guest rows step in from the left. Only the first six carry a delay, so
    a long list still lands as one motion. */
+@keyframes sg-row-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .guest-row {
-  animation: sg-step-left 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: sg-row-in 0.55s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
 }
 
 .guest-row:nth-child(1) {
@@ -2006,6 +2061,48 @@ button.nav-link[aria-current="page"] {
   animation-delay: 0.55s;
 }
 
+/* ═══════════════════════════════════════════════════════════════════
+   Tables on every page
+   A table row steps in from the left, as a guest row does, so the Guests
+   page moves like the station home. Only the first eight rows carry a
+   delay; the rest land together.
+   ═══════════════════════════════════════════════════════════════════ */
+table tbody tr {
+  animation: sg-row-in 0.55s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
+}
+
+table tbody tr:nth-child(1) {
+  animation-delay: 0.24s;
+}
+
+table tbody tr:nth-child(2) {
+  animation-delay: 0.28s;
+}
+
+table tbody tr:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+table tbody tr:nth-child(4) {
+  animation-delay: 0.36s;
+}
+
+table tbody tr:nth-child(5) {
+  animation-delay: 0.4s;
+}
+
+table tbody tr:nth-child(6) {
+  animation-delay: 0.44s;
+}
+
+table tbody tr:nth-child(7) {
+  animation-delay: 0.48s;
+}
+
+table tbody tr:nth-child(8) {
+  animation-delay: 0.52s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rail-brand,
   .rail-label,
@@ -2017,11 +2114,13 @@ button.nav-link[aria-current="page"] {
   .page-head .page-kicker,
   .page-head .page-title,
   .page-head .page-sub,
+  .split-ch,
   .stat-card,
   .stat-card .stat-value,
   .panel,
   .panel .panel-head,
-  .guest-row {
+  .guest-row,
+  table tbody tr {
     animation: none !important;
   }
 }

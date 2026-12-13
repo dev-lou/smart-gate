@@ -18,7 +18,7 @@
     min-height: 100%;
     background: #000;
     @apply text-surface-900 overflow-hidden;
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     /* Prevent pull-to-refresh on tablet */

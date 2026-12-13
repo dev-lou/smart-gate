@@ -7,6 +7,7 @@ import { useToast } from "@/components/ToastProvider";
 import { FormSkeleton } from "@/components/Skeleton";
 import Button from "@/components/ui/Button";
 import Switch from "@/components/ui/Switch";
+import SplitText from "@/components/ui/SplitText";
 import { Save, ShieldCheck, SlidersHorizontal, Clock3 } from "lucide-react";
 
 // ─── Types ──────────────────────────────────────────────────
@@ -32,8 +33,7 @@ const SETTING_META: Record<
   school_name: {
     label: "School name",
     type: "text",
-    description:
-      "Shown in the navigation of every app — dashboard, guard station and kiosk.",
+    description: "Shown in the navigation of every app — dashboard, guard station and kiosk.",
   },
   school_initials: {
     label: "School initials",
@@ -204,7 +204,7 @@ export default function SettingsPage() {
       <div className="page-head flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <p className="page-kicker">System</p>
-          <h1 className="page-title">Settings</h1>
+          <SplitText as="h1" className="page-title" text="Settings" />
           <p className="page-sub">Recognition tuning, identity and sync.</p>
         </div>
         <div className="flex items-center gap-3">
@@ -304,8 +304,8 @@ export default function SettingsPage() {
               </div>
               <div className="p-5 sm:p-6">
                 <p className="mb-4 max-w-prose text-[13px] font-medium leading-relaxed text-slate-500">
-                  These keys are written by the apps themselves. They are listed so the table is
-                  not a mystery, but they are not edited here.
+                  These keys are written by the apps themselves. They are listed so the table is not
+                  a mystery, but they are not edited here.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {orphanKeys.map((orphan) => (
@@ -331,8 +331,8 @@ export default function SettingsPage() {
                 <div>
                   <p className="form-row-label">Delivery</p>
                   <p className="form-row-hint">
-                    A save writes to the cloud. The kiosk reads the new values on its next sync,
-                    or at once when the operator presses Force sync on the tablet.
+                    A save writes to the cloud. The kiosk reads the new values on its next sync, or
+                    at once when the operator presses Force sync on the tablet.
                   </p>
                 </div>
                 <div className="flex items-center">
@@ -346,8 +346,8 @@ export default function SettingsPage() {
                 <div>
                   <p className="form-row-label">Works without internet</p>
                   <p className="form-row-hint">
-                    The kiosk keeps its last settings and records on the tablet. A save made while
-                    a kiosk is offline arrives when that kiosk reconnects.
+                    The kiosk keeps its last settings and records on the tablet. A save made while a
+                    kiosk is offline arrives when that kiosk reconnects.
                   </p>
                 </div>
                 <div className="flex items-center">

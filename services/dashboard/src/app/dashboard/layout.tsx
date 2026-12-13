@@ -20,6 +20,8 @@ import {
   X,
   Search,
   ArrowUpRight,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 
 const NAV_GROUPS = [
@@ -89,6 +91,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
   const [railOpen, setRailOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Icon-only rail, as the reference console has it. */
+  const [railMini, setRailMini] = useState(false);
 
   // Branding from system_settings — the same source the kiosk syncs.
   useEffect(() => {
@@ -153,6 +157,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => {
     setRailOpen(false);
   }, [pathname]);
+
+  // The rail keeps the width the operator chose, across reloads.
+  useEffect(() => {
+    try {
+      setRailMini(window.localStorage.getItem("smartgate:rail") === "mini");
+    } catch {
+      /* a browser that blocks storage keeps the full rail */
+    }
+  }, []);
+
+  const toggleRail = useCallback(() => {
+    setRailMini((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("smartgate:rail", next ? "mini" : "full");
+      } catch {
+        /* the choice still holds for this page */
+      }
+      return next;
+    });
+  }, []);
 
   // ⌘K / Ctrl+K opens the palette from anywhere in the console.
   useEffect(() => {
@@ -229,7 +254,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <ToastProvider>
-      <div className="app-shell">
+      <div className="app-shell" data-rail={railMini ? "mini" : "full"}>
         {railOpen && (
           <div
             className="fixed inset-0 z-40 bg-[#04122a]/60 lg:hidden"
@@ -260,6 +285,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <X className="h-4 w-4" />
             </button>
+            <button
+              type="button"
+              className="rail-toggle"
+              onClick={toggleRail}
+              aria-label={railMini ? "Show the menu labels" : "Hide the menu labels"}
+              aria-pressed={railMini}
+              title={railMini ? "Show labels" : "Hide labels"}
+            >
+              {railMini ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
           </div>
 
           <nav className="rail-nav" aria-label="Console">
@@ -281,7 +320,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       <span className="nav-icon">
                         <item.icon className="h-4 w-4" />
                       </span>
-                      {item.label}
+                      <span className="nav-text">{item.label}</span>
                     </Link>
                   );
                 })}
@@ -300,8 +339,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <span className="nav-icon">
                   <station.icon className="h-4 w-4" />
                 </span>
-                {station.label}
-                <span className="nav-tag">{IS_DEV ? station.port : <ArrowUpRight className="h-3 w-3" />}</span>
+                <span className="nav-text">{station.label}</span>
+                <span className="nav-tag">
+                  {IS_DEV ? station.port : <ArrowUpRight className="h-3 w-3" />}
+                </span>
               </a>
             ))}
           </nav>
@@ -309,7 +350,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="rail-foot">
             <div className="rail-user">
               <span className="rail-avatar">{(user?.email || "A")[0].toUpperCase()}</span>
-              <span className="min-w-0 flex-1">
+              <span className="rail-user-text min-w-0 flex-1">
                 <span className="rail-email block" title={user?.email}>
                   {user?.email}
                 </span>

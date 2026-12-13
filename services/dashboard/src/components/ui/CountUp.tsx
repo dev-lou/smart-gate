@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 export default function CountUp({
   value,
   suffix = "",
-  duration = 700,
+  duration = 1200,
 }: {
   value: number;
   suffix?: string;
