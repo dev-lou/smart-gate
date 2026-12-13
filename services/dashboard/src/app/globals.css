@@ -684,12 +684,20 @@
 
 .nav-icon {
   display: grid;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   flex: none;
   place-items: center;
   color: currentColor;
   opacity: 0.85;
+}
+
+/* The station links leave the console, so a clear line sets them apart from
+   the pages above. */
+.rail-nav .rail-stations > .rail-label {
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .nav-link[aria-current="page"] .nav-icon {
@@ -3122,13 +3130,23 @@ element when the motion ends and hover states still work.
   transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* The fold button sits at the foot of the rail, centred, as the reference
+   console has it. */
+.rail-foot-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
 .rail-toggle {
   display: none;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   flex: none;
   place-items: center;
-  border-radius: 7px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.07);
   color: #a9bcd8;
   transition:
@@ -3151,11 +3169,16 @@ element when the motion ends and hover states still work.
   }
 
   .app-shell[data-rail="mini"] .rail-brand {
-    flex-direction: column;
-    gap: 8px;
+    justify-content: center;
     padding-inline: 0;
   }
 
+  .app-shell[data-rail="mini"] .rail-brand::after {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .app-shell[data-rail="mini"] .rail-brand-text,
   .app-shell[data-rail="mini"] .rail-wordmark,
   .app-shell[data-rail="mini"] .rail-sub,
   .app-shell[data-rail="mini"] .rail-label,
@@ -3184,6 +3207,20 @@ element when the motion ends and hover states still work.
 
   .app-shell[data-rail="mini"] .rail-foot {
     padding-inline: 10px;
+  }
+
+  /* The group label is hidden in the folded rail, so the line moves to the
+     group itself. */
+  .app-shell[data-rail="mini"] .rail-stations {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .app-shell[data-rail="mini"] .rail-stations > .rail-label {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 }
 

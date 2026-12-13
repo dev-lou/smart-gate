@@ -273,7 +273,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
             </span>
-            <span className="min-w-0 flex-1">
+            <span className="rail-brand-text min-w-0 flex-1">
               <span className="rail-wordmark block">Smart Gate</span>
               <span className="rail-sub block">Admin console</span>
             </span>
@@ -284,20 +284,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               aria-label="Close the menu"
             >
               <X className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              className="rail-toggle"
-              onClick={toggleRail}
-              aria-label={railMini ? "Show the menu labels" : "Hide the menu labels"}
-              aria-pressed={railMini}
-              title={railMini ? "Show labels" : "Hide labels"}
-            >
-              {railMini ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
-              )}
             </button>
           </div>
 
@@ -318,7 +304,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       aria-current={active ? "page" : undefined}
                     >
                       <span className="nav-icon">
-                        <item.icon className="h-4 w-4" />
+                        <item.icon className="h-5 w-5" />
                       </span>
                       <span className="nav-text">{item.label}</span>
                     </Link>
@@ -327,24 +313,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             ))}
 
-            <p className="rail-label">Open station</p>
-            {STATIONS.map((station) => (
-              <a
-                key={station.key}
-                href={station.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="nav-link"
-              >
-                <span className="nav-icon">
-                  <station.icon className="h-4 w-4" />
-                </span>
-                <span className="nav-text">{station.label}</span>
-                <span className="nav-tag">
-                  {IS_DEV ? station.port : <ArrowUpRight className="h-3 w-3" />}
-                </span>
-              </a>
-            ))}
+            <div className="rail-stations">
+              <p className="rail-label">Open station</p>
+              {STATIONS.map((station) => (
+                <a
+                  key={station.key}
+                  href={station.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="nav-link"
+                >
+                  <span className="nav-icon">
+                    <station.icon className="h-5 w-5" />
+                  </span>
+                  <span className="nav-text">{station.label}</span>
+                  <span className="nav-tag">
+                    {IS_DEV ? station.port : <ArrowUpRight className="h-3 w-3" />}
+                  </span>
+                </a>
+              ))}
+            </div>
           </nav>
 
           <div className="rail-foot">
@@ -369,6 +357,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <p className="rail-school" title={schoolName}>
               {schoolName}
             </p>
+            <div className="rail-foot-actions">
+              <button
+                type="button"
+                className="rail-toggle"
+                onClick={toggleRail}
+                aria-label={railMini ? "Show the menu labels" : "Hide the menu labels"}
+                aria-pressed={railMini}
+                title={railMini ? "Show labels" : "Hide labels"}
+              >
+                {railMini ? (
+                  <PanelLeftOpen className="h-[18px] w-[18px]" />
+                ) : (
+                  <PanelLeftClose className="h-[18px] w-[18px]" />
+                )}
+              </button>
+            </div>
           </div>
         </aside>
 
