@@ -6,6 +6,7 @@ import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import { GuardLoginView } from "./guard-login";
 import Select from "@/components/Select";
 import DateTimeField from "@/components/DateTimeField";
+import CountUp from "@/components/CountUp";
 import {
   ensureFaceBoxDetector,
   detectFaceBoxes,
@@ -2462,20 +2463,26 @@ export default function GuardPage() {
               <section className="grid grid-cols-3 gap-2 sm:gap-4">
                 <article className="stat-card">
                   <p className="stat-label">Guests today</p>
-                  <p className="stat-value">{recentEnrollments.length}</p>
+                  <p className="stat-value">
+                    <CountUp value={recentEnrollments.length} />
+                  </p>
                   <p className="stat-note">Registered at this station</p>
                 </article>
                 <article className="stat-card">
                   <p className="stat-label">Can enter</p>
                   <p className="stat-value">
-                    {recentEnrollments.filter((g) => guestState(g) === "active").length}
+                    <CountUp
+                      value={recentEnrollments.filter((g) => guestState(g) === "active").length}
+                    />
                   </p>
                   <p className="stat-note">Face match, QR or guest pass</p>
                 </article>
                 <article className="stat-card">
                   <p className="stat-label">Pass expired</p>
                   <p className="stat-value">
-                    {recentEnrollments.filter((g) => guestState(g) === "expired").length}
+                    <CountUp
+                      value={recentEnrollments.filter((g) => guestState(g) === "expired").length}
+                    />
                   </p>
                   <p className="stat-note">Renew the pass to let them in</p>
                 </article>

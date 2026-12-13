@@ -11,6 +11,7 @@ import Button from "@/components/ui/Button";
 import Segmented from "@/components/ui/Tabs";
 import Switch from "@/components/ui/Switch";
 import ActionMenu from "@/components/ui/Menu";
+import CountUp from "@/components/ui/CountUp";
 import {
   Users,
   Activity,
@@ -260,28 +261,32 @@ export default function DashboardPage() {
   const cards = [
     {
       label: "Enrolled students",
-      value: stats.students,
+      value: <CountUp value={stats.students} />,
       sub: `${stats.activeStudents} active`,
       icon: Users,
       tone: "navy" as const,
     },
     {
       label: `Reads · ${rangeMeta.label.toLowerCase()}`,
-      value: stats.logsInRange,
+      value: <CountUp value={stats.logsInRange} />,
       sub: rangeMeta.sub,
       icon: Activity,
       tone: "blue" as const,
     },
     {
       label: "Success rate",
-      value: stats.successRate === null ? "—" : `${stats.successRate}%`,
+      value: stats.successRate === null ? "—" : <CountUp value={stats.successRate} suffix="%" />,
       sub: stats.successRate === null ? "no reads in this range" : "grants vs denials",
       icon: ShieldCheck,
       tone: "green" as const,
     },
     {
       label: "Kiosks reporting",
-      value: `${stats.activeGates}/${stats.totalGates}`,
+      value: (
+        <>
+          <CountUp value={stats.activeGates} />/{stats.totalGates}
+        </>
+      ),
       sub: stats.totalGates === 0 ? "no kiosk yet" : "in the last 90 seconds",
       icon: stats.activeGates > 0 ? Wifi : WifiOff,
       tone: "slate" as const,

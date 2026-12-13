@@ -57,8 +57,12 @@ const SCAN_INTERVAL_MS = 80;
 /** Side of the square ZXing reads, in pixels. */
 const ZXING_SIZE = 900;
 
-/** The same code is ignored for this long, so one held ID is one record. */
-const SAME_CODE_MS = 8000;
+/**
+ * A code that the camera has not seen for this long counts as a new scan.
+ * A code held up is read again only after it leaves the frame, so one held
+ * ID is one record, and the card never comes back after it has cleared.
+ */
+const CODE_GAP_MS = 1_500;
 
 /** How often the camera tries a face match. */
 const FACE_INTERVAL_MS = 900;
@@ -163,7 +167,6 @@ export default function QrTerminalPage() {
     lastSync: string | null;
     error: string | null;
   }>({ cameraOk: false, students: 0, waiting: 0, lastSync: null, error: null });
-  const lastCodeRef = useRef<{ id: string; at: number } | null>(null);
   const otherCodeRef = useRef<string | null>(null);
   /** Cards on screen, newest last. A ref so a scan reads the count at once. */
   const recordsRef = useRef<ScanRecord[]>([]);
@@ -457,12 +460,6 @@ export default function QrTerminalPage() {
       const key = normalizeStudentId(rawId);
       if (!key) return;
 
-      const now = Date.now();
-      const last = lastCodeRef.current;
-      if (last && last.id === key && now - last.at < SAME_CODE_MS) return;
-
-      lastCodeRef.current = { id: key, at: now };
-
       let person: StoredStudent | null = null;
       try {
         const students = await getAllStudents();
@@ -601,6 +598,8 @@ export default function QrTerminalPage() {
     let torchOn = false;
     let darkTicks = 0;
     let brightTicks = 0;
+    /** When each code was last seen in the frame, so a held card is one read. */
+    const seenAt = new Map<string, number>();
 
     const videoTrack = (): MediaStreamTrack | null => {
       const video = videoRef.current;
@@ -779,7 +778,14 @@ export default function QrTerminalPage() {
             otherCodeRef.current = null;
             setOtherCode(null);
           }
-          void handleCode(id);
+          // A card that stays in the frame is one read, however long it stays.
+          // The code must leave the camera for CODE_GAP_MS before the same
+          // code counts again, so a card that is still up is never read twice
+          // and the card never comes back after it has cleared.
+          const at = performance.now();
+          const lastSeen = seenAt.get(id) ?? 0;
+          seenAt.set(id, at);
+          if (at - lastSeen > CODE_GAP_MS) void handleCode(id);
         } else if (raw) {
           const text = raw.trim().slice(0, 40);
           if (text !== otherCodeRef.current) {
@@ -803,18 +809,22 @@ export default function QrTerminalPage() {
   }, [started, cameraOn, handleCode]);
 
   // ── Dev-only test hook ────────────────────────────────────
-  // `?testId=<id>` shows one record without a printed code. It is compiled out
-  // of the production build, so the demo terminal has no way in without a code.
-  // It waits for the tablet records, else the first lookup finds nothing.
+  // `?testId=<id>` shows one record without a printed code, and a second
+  // `testId` follows 1.2 s later, so the two-student screen can be seen. It is
+  // compiled out of the production build, so the demo terminal has no way in
+  // without a code. It waits for the tablet records, else the lookup finds
+  // nothing.
   const testIdUsedRef = useRef(false);
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
     if (testIdUsedRef.current || enrolled === 0) return;
-    const id = new URLSearchParams(window.location.search).get("testId");
-    if (!id) return;
+    const ids = new URLSearchParams(window.location.search).getAll("testId");
+    if (ids.length === 0) return;
     testIdUsedRef.current = true;
     setStarted(true);
-    void handleCode(id);
+    ids.forEach((id, index) => {
+      window.setTimeout(() => void handleCode(id), index * 1_200);
+    });
   }, [enrolled, handleCode]);
 
   // Drop every card timer when the terminal closes.
@@ -1010,6 +1020,11 @@ export default function QrTerminalPage() {
             const photo = firstPhotoUrl(entry.person?.photo_url);
             const photoOk = !!photo && !failedPhotos.includes(photo);
             const ok = entry.decision.allowed;
+            // A guest carries a host name here; a student carries the school ID.
+            const idNumber =
+              entry.person?.uniform_type === "guest"
+                ? entry.person?.host_name || entry.scannedId
+                : entry.person?.student_id || entry.scannedId;
             return (
               <article className="qk-card" key={entry.key}>
                 {/* Blue band: the time this student came in. */}
@@ -1052,10 +1067,9 @@ export default function QrTerminalPage() {
 
                 <p className="qk-id-no">
                   <span>{entry.person?.uniform_type === "guest" ? "Host" : "ID No."}</span>
-                  <strong>
-                    {entry.person?.uniform_type === "guest"
-                      ? entry.person?.host_name || entry.scannedId
-                      : entry.person?.student_id || entry.scannedId}
+                  {/* A long number steps down a size, so it is never cut. */}
+                  <strong data-long={String(idNumber).length > 9 ? "true" : undefined}>
+                    {idNumber}
                   </strong>
                   {/* Three sharp chevrons past the open end of the strip, as
                       on the printed ID. */}
@@ -1308,10 +1322,6 @@ export default function QrTerminalPage() {
             </h1>
             <span className="qk-start-rule" aria-hidden />
             <p className="qk-start-sub">Smart Gate · QR or face access terminal</p>
-            <span className="qk-cta">
-              <span className="qk-cta-dot" />
-              Press anywhere to begin
-            </span>
           </div>
 
           <footer className="qk-start-foot">

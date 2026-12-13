@@ -1832,3 +1832,196 @@ button.nav-link[aria-current="page"] {
     font-size: 24px;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   Motion on opening a page
+   The station settles once when a page opens, then holds still. Nothing
+   fades: each part arrives by a move or a wipe, so the eye follows it.
+   Every rule fills backwards only, so no transform is left on the
+   element when the motion ends and hover states still work.
+   ═══════════════════════════════════════════════════════════════════ */
+
+@keyframes sg-drop-in {
+  from {
+    transform: translate3d(0, -12px, 0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes sg-lift-in {
+  from {
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes sg-step-left {
+  from {
+    transform: translate3d(-12px, 0, 0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes sg-step-right {
+  from {
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* A wipe that opens to the right. The negative insets on the end frame
+   keep the descenders of a serif title clear of the clip. */
+@keyframes sg-wipe-right {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(-20% -4% -20% 0);
+  }
+}
+
+@keyframes sg-wipe-up {
+  from {
+    clip-path: inset(0 0 105% 0);
+  }
+  to {
+    clip-path: inset(-30% -4% -22% -4%);
+  }
+}
+
+/* The rail steps in from the edge it lives on. */
+.rail-brand {
+  animation: sg-step-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.rail-label {
+  animation: sg-step-left 0.4s 0.04s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.nav-link {
+  animation: sg-step-left 0.46s 0.08s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.rail-foot {
+  animation: sg-step-left 0.5s 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* The top bar drops in and its breadcrumb draws across. */
+.app-topbar {
+  animation: sg-drop-in 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.app-topbar .crumb {
+  animation: sg-wipe-right 0.5s 0.06s ease-out backwards;
+}
+
+/* The heading: the kicker draws in, the serif title lifts out of its
+   own line, and the sub-line follows one step behind. */
+.page-head {
+  animation: sg-lift-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.page-head .page-kicker {
+  animation: sg-wipe-right 0.46s 0.04s ease-out backwards;
+}
+
+.page-head .page-title {
+  animation: sg-wipe-up 0.62s 0.09s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.page-head .page-sub {
+  animation: sg-step-left 0.46s 0.16s ease-out backwards;
+}
+
+/* Counters land card by card, then each number settles inside its card.
+   The digits themselves count up in CountUp. */
+.stat-card {
+  animation: sg-lift-in 0.58s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.stat-card:nth-child(1) {
+  animation-delay: 0.1s;
+}
+
+.stat-card:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.stat-card:nth-child(3) {
+  animation-delay: 0.22s;
+}
+
+.stat-card:nth-child(4) {
+  animation-delay: 0.28s;
+}
+
+.stat-card .stat-value {
+  animation: sg-lift-in 0.5s 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Panels rise, and each header line lands before its body. */
+.panel {
+  animation: sg-lift-in 0.6s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.panel .panel-head {
+  animation: sg-step-left 0.46s 0.26s ease-out backwards;
+}
+
+/* Guest rows step in from the left. Only the first six carry a delay, so
+   a long list still lands as one motion. */
+.guest-row {
+  animation: sg-step-left 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.guest-row:nth-child(1) {
+  animation-delay: 0.3s;
+}
+
+.guest-row:nth-child(2) {
+  animation-delay: 0.35s;
+}
+
+.guest-row:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.guest-row:nth-child(4) {
+  animation-delay: 0.45s;
+}
+
+.guest-row:nth-child(5) {
+  animation-delay: 0.5s;
+}
+
+.guest-row:nth-child(6) {
+  animation-delay: 0.55s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-brand,
+  .rail-label,
+  .nav-link,
+  .rail-foot,
+  .app-topbar,
+  .app-topbar .crumb,
+  .page-head,
+  .page-head .page-kicker,
+  .page-head .page-title,
+  .page-head .page-sub,
+  .stat-card,
+  .stat-card .stat-value,
+  .panel,
+  .panel .panel-head,
+  .guest-row {
+    animation: none !important;
+  }
+}

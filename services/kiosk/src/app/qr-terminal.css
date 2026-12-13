@@ -435,7 +435,9 @@
   max-height: 64%;
   padding: 0;
   transform: translateY(115%);
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  /* The holder slides up fast; the card keeps the long move, so the two
+     read as one hand-off instead of two separate slides. */
+  transition: transform 0.32s cubic-bezier(0.3, 0.9, 0.24, 1);
 }
 
 .qk-sheet.is-open {
@@ -664,16 +666,37 @@
   color: var(--navy);
 }
 
-/* A half card is narrow, so the strip steps down and the chevrons shrink. */
+/* A half card is too narrow for the label and the number on one line, so the
+   strip stacks: the label on top, the whole number under it. The number is
+   never cut, it wraps to a second line if it must. */
 .qk-cards.is-pair .qk-id-no {
-  gap: 4px;
-  padding-inline: 6px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 4px 6px 5px;
   font-size: 7px;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
 }
 
 .qk-cards.is-pair .qk-id-no strong {
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
   font-size: 10.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+
+/* A long number steps down a size, so it fits the strip on any card. */
+.qk-id-no strong[data-long="true"] {
+  font-size: clamp(10px, 1.25vh, 12px);
+  letter-spacing: 0.01em;
+}
+
+.qk-cards.is-pair .qk-id-no strong[data-long="true"] {
+  font-size: 9.5px;
 }
 
 .qk-cards.is-pair .qk-id-chevrons {
@@ -991,35 +1014,6 @@
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.6);
   animation: qk-rise-in 0.7s 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.qk-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: clamp(4px, 1vh, 12px);
-  font-family: "JetBrains Mono", monospace;
-  font-size: clamp(9.5px, 1.2vh, 11.5px);
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.75);
-  animation: qk-rise-in 0.7s 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.qk-cta::before,
-.qk-cta::after {
-  content: "";
-  width: clamp(18px, 4vw, 44px);
-  height: 1px;
-  background: rgba(233, 211, 160, 0.55);
-}
-
-.qk-cta-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #e9d3a0;
-  animation: qk-blink 2.4s ease-in-out infinite;
 }
 
 .qk-start-foot {
@@ -1717,11 +1711,6 @@
     letter-spacing: 0.2em;
   }
 
-  .qk-cta {
-    font-size: 8.5px;
-    letter-spacing: 0.18em;
-  }
-
   .qk-start-foot {
     gap: 6px 10px;
     font-size: 8px;
@@ -2017,5 +2006,248 @@
   to {
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* ── Motion on the record card ───────────────────────────────────────
+   The ID is dealt onto the screen: it swings in from the right with a
+   small overshoot, the blue band wipes out from the left, the photo and
+   the logo step up, the verdict presses down like a stamp and the name
+   rises out of its own line. A second card comes from the left, so a
+   pair opens like two hands.
+
+   Every rule fills backwards only. When the motion ends the element is
+   handed back with no transform left on it. */
+@keyframes qk-deal-right {
+  0% {
+    transform: translate3d(44%, -6%, 0) rotate(9deg) scale(0.9);
+  }
+  62% {
+    transform: translate3d(-2.4%, 1.6%, 0) rotate(-1.6deg) scale(1.014);
+  }
+  84% {
+    transform: translate3d(0.8%, -0.6%, 0) rotate(0.6deg) scale(0.998);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes qk-deal-left {
+  0% {
+    transform: translate3d(-44%, -6%, 0) rotate(-9deg) scale(0.9);
+  }
+  62% {
+    transform: translate3d(2.4%, 1.6%, 0) rotate(1.6deg) scale(1.014);
+  }
+  84% {
+    transform: translate3d(-0.8%, -0.6%, 0) rotate(-0.6deg) scale(0.998);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.qk-card {
+  position: relative;
+}
+
+.qk-sheet.is-open .qk-card {
+  transform-origin: 78% 92%;
+  animation: qk-deal-right 0.78s cubic-bezier(0.2, 0.9, 0.22, 1) backwards;
+}
+
+.qk-sheet.is-open .qk-cards.is-pair .qk-card:nth-child(2) {
+  transform-origin: 22% 92%;
+  animation-name: qk-deal-left;
+  animation-delay: 0.08s;
+}
+
+/* A light runs across the card as it lands, as if the reader looked at
+   it once. The card already clips its own overflow. */
+.qk-sheet.is-open .qk-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    104deg,
+    transparent 26%,
+    rgba(127, 176, 255, 0.26) 46%,
+    rgba(255, 255, 255, 0.6) 52%,
+    rgba(127, 176, 255, 0.2) 58%,
+    transparent 76%
+  );
+  translate: -125% 0;
+  animation: qk-card-sheen 0.95s 0.18s ease-out backwards;
+}
+
+@keyframes qk-card-sheen {
+  from {
+    translate: -125% 0;
+  }
+  to {
+    translate: 125% 0;
+  }
+}
+
+@keyframes qk-band-wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.qk-sheet.is-open .qk-id-band {
+  animation: qk-band-wipe 0.5s 0.14s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes qk-photo-in {
+  from {
+    scale: 0.86;
+    translate: 0 8px;
+  }
+  to {
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+.qk-sheet.is-open .qk-portrait {
+  transform-origin: 50% 60%;
+  animation: qk-photo-in 0.55s 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes qk-rise-soft {
+  from {
+    translate: 0 9px;
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+.qk-sheet.is-open .qk-id-logo {
+  animation: qk-rise-soft 0.5s 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.qk-sheet.is-open .qk-id-campus {
+  animation: qk-rise-soft 0.5s 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* The stamp drops and settles onto its tilt. Only scale and translate
+   move, so the -5deg tilt stays where the card sets it. */
+@keyframes qk-stamp-slam {
+  0% {
+    scale: 1.6;
+    translate: 0 -8px;
+  }
+  58% {
+    scale: 0.94;
+    translate: 0 1px;
+  }
+  100% {
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+.qk-sheet.is-open .qk-grant {
+  animation: qk-stamp-slam 0.46s 0.36s cubic-bezier(0.2, 1.5, 0.4, 1) backwards;
+}
+
+.qk-sheet.is-open .qk-id-no {
+  animation: qk-rise-soft 0.5s 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes qk-name-wipe {
+  from {
+    clip-path: inset(0 0 108% 0);
+  }
+  to {
+    clip-path: inset(-14% -4% -14% -4%);
+  }
+}
+
+.qk-sheet.is-open .qk-name {
+  animation: qk-name-wipe 0.52s 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.qk-sheet.is-open .qk-id-course {
+  animation: qk-rise-soft 0.5s 0.46s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.qk-sheet.is-open .qk-note {
+  animation: qk-rise-soft 0.45s 0.52s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* ── Idle on the start screen ────────────────────────────────────────
+   The screen never sits dead. The gold word breathes, the dot sends a
+   ring out, and the line under it beats on the same slow count. Only
+   scale and opacity move, so no line of text is re-laid. */
+@keyframes qk-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.025;
+  }
+}
+
+/* The whole order floats and breathes, so the one line on the screen is
+   never still. "scan" beats once more on top of it. */
+@keyframes qk-float {
+  0%,
+  100% {
+    translate: 0 3px;
+  }
+  50% {
+    translate: 0 -3px;
+  }
+}
+
+@keyframes qk-breathe-title {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.03;
+  }
+}
+
+.qk-start-title {
+  animation:
+    qk-rise-in 0.85s 0.14s cubic-bezier(0.22, 1, 0.36, 1) both,
+    qk-float 5.4s 1.1s ease-in-out infinite,
+    qk-breathe-title 4.2s 1.1s ease-in-out infinite;
+}
+
+.qk-start-title em,
+.qk-scan-title em {
+  display: inline-block;
+  animation: qk-breathe 3.8s 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qk-sheet.is-open .qk-card,
+  .qk-sheet.is-open .qk-card::after,
+  .qk-sheet.is-open .qk-id-band,
+  .qk-sheet.is-open .qk-portrait,
+  .qk-sheet.is-open .qk-id-logo,
+  .qk-sheet.is-open .qk-id-campus,
+  .qk-sheet.is-open .qk-grant,
+  .qk-sheet.is-open .qk-id-no,
+  .qk-sheet.is-open .qk-name,
+  .qk-sheet.is-open .qk-id-course,
+  .qk-sheet.is-open .qk-note,
+  .qk-start-title,
+  .qk-start-title em,
+  .qk-scan-title em {
+    animation: none !important;
   }
 }
