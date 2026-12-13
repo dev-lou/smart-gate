@@ -99,6 +99,21 @@ async function templatesFor(student: StoredStudent): Promise<Float32Array[]> {
 }
 
 /**
+ * Build the face templates of ONE profile and store them.
+ *
+ * Returns how many templates were stored. The kiosk walks its roster with
+ * this, one person at a time, so the screen keeps answering while a fresh
+ * tablet fills in its templates.
+ */
+export async function buildTemplatesForStudent(student: StoredStudent): Promise<number> {
+  const embeddings = await templatesFor(student);
+  if (embeddings.length === 0) return 0;
+  student.embeddings = embeddings;
+  await storeStudents([student]);
+  return embeddings.length;
+}
+
+/**
  * Rebuild the face templates of the stored profiles.
  *
  * @param force rebuild even when a profile already has a template

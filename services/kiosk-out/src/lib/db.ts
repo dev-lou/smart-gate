@@ -308,7 +308,14 @@ export async function getSyncSettings(): Promise<{
       ? rawName
       : "Iloilo State University of Fisheries Science and Technology";
   const schoolInitials = (await getSetting("school_initials")) ?? "ISUFST";
-  const threshold = parseFloat((await getSetting("face_recognition_threshold")) ?? "0.58");
+
+  // A threshold above this band rejects live camera frames. The same student
+  // scores near 0.63 in the field, so a stored 0.68 made every face miss and
+  // left only the QR code working. Keep the value inside a usable band.
+  const raw = parseFloat((await getSetting("face_recognition_threshold")) ?? "0.58");
+  const threshold = Number.isFinite(raw)
+    ? Math.min(Math.max(raw, 0.5), 0.62)
+    : 0.58;
   return { schoolName, schoolInitials, matchThreshold: threshold };
 }
 

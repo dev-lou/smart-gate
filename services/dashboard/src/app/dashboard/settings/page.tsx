@@ -122,7 +122,8 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<Setting[]>([]);
-  const [dirty, setDirty] = useState(false);
+  /** The values as last loaded or saved, so a revert clears "Unsaved changes". */
+  const [savedValues, setSavedValues] = useState<Record<string, string>>({});
 
   const loadAll = useCallback(async () => {
     const supabase = getSupabase();
@@ -152,6 +153,7 @@ export default function SettingsPage() {
           !RETIRED_KEY_RE.test(r.key),
       );
       setSettings([...known, ...extras]);
+      setSavedValues(Object.fromEntries([...known, ...extras].map((s) => [s.key, s.value])));
     }
     setLoading(false);
   }, [pushToast]);
@@ -179,9 +181,15 @@ export default function SettingsPage() {
   const orphanKeys = useMemo(() => settings.filter((s) => !KNOWN_KEYS.includes(s.key)), [settings]);
 
   function updateSetting(key: string, value: string) {
-    setDirty(true);
     setSettings((prev) => prev.map((s) => (s.key === key ? { ...s, value } : s)));
   }
+
+  // Dirty means a value differs from the one on record, not just that a field
+  // was touched: putting a value back leaves nothing to save.
+  const dirty = useMemo(
+    () => settings.some((s) => (savedValues[s.key] ?? "") !== s.value),
+    [settings, savedValues],
+  );
 
   function byKey(key: string) {
     return knownSettings.find((s) => s.key === key) ?? null;
@@ -202,7 +210,7 @@ export default function SettingsPage() {
     if (error) {
       pushToast("error", error.message);
     } else {
-      setDirty(false);
+      setSavedValues(Object.fromEntries(knownSettings.map((s) => [s.key, s.value])));
       pushToast("success", "Settings saved — every kiosk picks this up on its next sync");
     }
     setSaving(false);

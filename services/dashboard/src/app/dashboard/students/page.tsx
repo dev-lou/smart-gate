@@ -2,7 +2,7 @@
 
 import { ListSkeleton, TableSkeleton } from "@/components/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import {
   ensureFaceBoxDetector,
@@ -22,9 +22,6 @@ import SplitText from "@/components/ui/SplitText";
 import { personName, sentenceCase } from "@/lib/personName";
 import { guestPassCode } from "@/lib/guestPass";
 import Pagination from "@/components/ui/Pagination";
-
-/** Ten people a page, the same count Access logs uses. */
-const PEOPLE_PAGE_SIZE = 10;
 import {
   Users,
   UserPlus,
@@ -55,6 +52,9 @@ import {
   ClipboardList,
   Lightbulb,
 } from "lucide-react";
+
+/** Ten people a page, the same count Access logs uses. */
+const PEOPLE_PAGE_SIZE = 10;
 
 interface Student {
   id: string;
@@ -270,11 +270,13 @@ export default function StudentsPage() {
   }
 
   // The guide opens the guest tab by link, so a guest question lands on the
-  // guest list in one press. Read once, on the first paint.
+  // guest list in one press. The query is watched, not read once: the guide can
+  // ask for the guest tab while People is already open on the student list.
+  const searchParams = useSearchParams();
   useEffect(() => {
-    const tab = new URLSearchParams(window.location.search).get("tab");
+    const tab = searchParams.get("tab");
     if (tab === "guests" || tab === "students") setPersonTab(tab);
-  }, []);
+  }, [searchParams]);
 
   useEffect(() => {
     const code = qrGuest ? guestPassCode(qrGuest.id) : (qrStudent?.student_id ?? "");

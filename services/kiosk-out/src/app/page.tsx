@@ -25,6 +25,7 @@ import {
   type StoredLog,
   type StoredStudent,
 } from "@/lib/db";
+import { buildTemplatesForStudent, photoUrlsOf } from "@/lib/templates";
 import {
   detectFaces,
   getFaceEmbedding,
@@ -71,6 +72,9 @@ const FACE_COOLDOWN_MS = 20_000;
 
 /** A face must read at least this well before it is used. */
 const FACE_MIN_DETECT = 0.5;
+
+/** A face model that failed to load is tried again after this long. */
+const FACE_RETRY_MS = 30_000;
 
 type ScanMethod = "qr" | "face";
 
@@ -128,6 +132,8 @@ export default function QrTerminalPage() {
   const [clock, setClock] = useState("");
   const [enrolled, setEnrolled] = useState(0);
   const [faceReady, setFaceReady] = useState(false);
+  /** Why the face engine is not ready yet, shown in the health panel. */
+  const [faceNote, setFaceNote] = useState("");
   /** Photos that failed to load, by URL, so one broken photo never hides both cards. */
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   /** Text of a code the camera read that is not a school ID. */
@@ -480,11 +486,26 @@ export default function QrTerminalPage() {
   useEffect(() => {
     if (!started) return;
     let alive = true;
-    (async () => {
+    let retry: number | null = null;
+
+    // The models download from a CDN, and a gate can start before the campus
+    // link is up. A failed load is tried again, so a slow start does not leave
+    // the camera blind to faces until someone reloads the tablet.
+    const boot = async () => {
       const detector = await initFaceDetector().catch(() => false);
-      if (!detector) return;
+      if (!alive) return;
+      if (!detector) {
+        setFaceNote("No model · retrying");
+        retry = window.setTimeout(() => void boot(), FACE_RETRY_MS);
+        return;
+      }
       const recognizer = await initFaceRecognizer().catch(() => false);
-      if (!alive || !recognizer) return;
+      if (!alive) return;
+      if (!recognizer) {
+        setFaceNote("No model · retrying");
+        retry = window.setTimeout(() => void boot(), FACE_RETRY_MS);
+        return;
+      }
       const faces = await getEnrolledFaces();
       if (!alive) return;
       enrolledFacesRef.current = faces as unknown as EnrolledFace[];
@@ -494,10 +515,38 @@ export default function QrTerminalPage() {
       } catch {
         // Keep the default threshold.
       }
+      setFaceNote("");
       setFaceReady(true);
-    })();
+
+      // A new or changed student arrives from the cloud with no template. Build
+      // the missing ones now, in the background, so a fresh tablet can read
+      // faces without anyone pressing a button first.
+      const all = await getAllStudents();
+      const missing = all.filter(
+        (s) => s.embeddings.length === 0 && photoUrlsOf(s.photo_url).length > 0,
+      );
+      if (missing.length === 0 || !alive) return;
+
+      // One profile at a time with a short pause between them: the gate stays
+      // usable while the tablet fills in its templates.
+      for (let i = 0; i < missing.length; i++) {
+        if (!alive) return;
+        await buildTemplatesForStudent(missing[i]);
+        if (i === 0 || (i + 1) % 4 === 0) {
+          enrolledFacesRef.current = (await getEnrolledFaces()) as unknown as EnrolledFace[];
+        }
+        setFaceNote(`Building faces · ${i + 1}/${missing.length}`);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (!alive) return;
+      enrolledFacesRef.current = (await getEnrolledFaces()) as unknown as EnrolledFace[];
+      setFaceNote("");
+    };
+
+    void boot();
     return () => {
       alive = false;
+      if (retry) window.clearTimeout(retry);
     };
   }, [started, enrolled]);
 
@@ -1139,6 +1188,10 @@ export default function QrTerminalPage() {
               <div>
                 <dt>Camera</dt>
                 <dd data-ok={cameraOn}>{cameraOn ? "Live" : (cameraError ?? "Not started")}</dd>
+              </div>
+              <div>
+                <dt>Face engine</dt>
+                <dd data-ok={faceReady}>{faceNote || (faceReady ? "Ready" : "Loading…")}</dd>
               </div>
               <div>
                 <dt>Network</dt>
