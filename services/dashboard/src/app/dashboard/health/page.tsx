@@ -26,15 +26,57 @@ interface Heartbeat {
   updated_at: string;
 }
 
-/** The two gates of this campus. Each one always gets a card, online or not. */
+/**
+ * The two gates of this campus. Each one always gets a card, online or not.
+ * `url` is the deployed kiosk app behind that gate: the page pings it, so a
+ * gate is only healthy when its tablet reports AND its site answers.
+ */
 const GATES = [
-  { id: "gate-01", name: "Gate 01", duty: "Time in" },
-  { id: "gate-02", name: "Gate 02 · Exit", duty: "Time out" },
+  {
+    id: "gate-01",
+    name: "Gate 01",
+    duty: "Time in",
+    url: "https://smart-gate-kiosk.vercel.app",
+  },
+  {
+    id: "gate-02",
+    name: "Gate 02 · Exit",
+    duty: "Time out",
+    url: "https://smart-gate-kiosk-2.vercel.app",
+  },
 ];
 
 /** A kiosk is OFFLINE when it hasn't reported within this window. */
 const OFFLINE_AFTER_MS = 90_000;
 const POLL_INTERVAL_MS = 15_000;
+/** The deployed links change only when a deploy lands, so a minute is enough. */
+const SITE_POLL_INTERVAL_MS = 60_000;
+
+/** What the page knows about one deployed kiosk link. */
+type SiteState = {
+  state: "checking" | "up" | "down";
+  ms: number | null;
+};
+
+/**
+ * Ask a deployed kiosk if it answers. The request is `no-cors`, so the browser
+ * hides the response body; it still fails when the host cannot be reached, and
+ * that is the only fact this page needs.
+ */
+async function pingSite(url: string): Promise<{ up: boolean; ms: number }> {
+  const started = performance.now();
+  try {
+    await fetch(url, {
+      method: "GET",
+      mode: "no-cors",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    return { up: true, ms: Math.round(performance.now() - started) };
+  } catch {
+    return { up: false, ms: Math.round(performance.now() - started) };
+  }
+}
 
 function isOnline(hb: Heartbeat, now: number): boolean {
   return now - new Date(hb.updated_at).getTime() < OFFLINE_AFTER_MS;
@@ -61,6 +103,8 @@ export default function HealthPage() {
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const [refreshing, setRefreshing] = useState(false);
+  /** One entry per gate id: does its deployed kiosk answer? */
+  const [sites, setSites] = useState<Record<string, SiteState>>({});
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -100,6 +144,24 @@ export default function HealthPage() {
     setRefreshing(false);
   }, []);
 
+  /** Ping both deployed kiosk links and keep the answer per gate. */
+  const checkSites = useCallback(async () => {
+    const results = await Promise.all(
+      GATES.map(async (gate) => {
+        const ping = await pingSite(gate.url);
+        return [gate.id, { state: ping.up ? "up" : "down", ms: ping.ms } as SiteState] as const;
+      }),
+    );
+    setSites(Object.fromEntries(results));
+  }, []);
+
+  useEffect(() => {
+    if (!authReady) return;
+    void checkSites();
+    const sitePoll = window.setInterval(() => void checkSites(), SITE_POLL_INTERVAL_MS);
+    return () => window.clearInterval(sitePoll);
+  }, [authReady, checkSites]);
+
   useEffect(() => {
     if (!authReady) return;
     void loadHeartbeats();
@@ -126,7 +188,17 @@ export default function HealthPage() {
   const extras = heartbeats.filter((hb) => !GATES.some((gate) => gate.id === hb.kiosk_id));
 
   /** One list of health rows per kiosk. Healthy means camera live and no error. */
-  const rowsOf = (hb: Heartbeat) => [
+  const rowsOf = (hb: Heartbeat, site: SiteState | undefined) => [
+    {
+      label: "Deployed site",
+      value:
+        site?.state === "up"
+          ? `Answers · ${site.ms} ms`
+          : site?.state === "down"
+            ? "No answer"
+            : "Checking…",
+      tone: site?.state === "up" ? "ok" : site?.state === "down" ? "no" : "plain",
+    },
     {
       label: "Camera",
       value: hb.camera_ok ? "Live" : "Not working",
@@ -146,7 +218,17 @@ export default function HealthPage() {
   ];
 
   /** What a gate shows before it has ever sent a heartbeat. */
-  const noReportRows = [
+  const noReportRows = (site: SiteState | undefined) => [
+    {
+      label: "Deployed site",
+      value:
+        site?.state === "up"
+          ? `Answers · ${site.ms} ms`
+          : site?.state === "down"
+            ? "No answer"
+            : "Checking…",
+      tone: site?.state === "up" ? "ok" : site?.state === "down" ? "no" : "plain",
+    },
     { label: "Camera", value: "—", tone: "plain" },
     { label: "Profiles on the tablet", value: "—", tone: "plain" },
     { label: "Logs waiting to upload", value: "—", tone: "plain" },
@@ -161,7 +243,8 @@ export default function HealthPage() {
           <p className="page-kicker">Station health</p>
           <SplitText as="h1" className="page-title" text="Kiosk health" />
           <p className="page-sub">
-            The gate tablets report every 60 seconds. This page reads every 15.
+            The tablets report every 60 seconds. This page reads every 15 and pings both deployed
+            kiosk links every minute.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -207,7 +290,10 @@ export default function HealthPage() {
       ) : (
         <div className="grid gap-6">
           {gates.map(({ gate, hb, online }) => {
-            const healthy = !!hb && online && hb.camera_ok && !hb.last_error;
+            const site = sites[gate.id];
+            // A gate that is not checked yet leans on its heartbeat alone.
+            const siteUp = site ? site.state === "up" : true;
+            const healthy = !!hb && online && hb.camera_ok && !hb.last_error && siteUp;
             return (
               <section className="panel" key={gate.id}>
                 <div className="panel-head">
@@ -245,7 +331,7 @@ export default function HealthPage() {
                 </div>
 
                 <dl className="px-5 sm:px-6">
-                  {(hb ? rowsOf(hb) : noReportRows).map((row) => (
+                  {(hb ? rowsOf(hb, site) : noReportRows(site)).map((row) => (
                     <div
                       key={row.label}
                       className="flex items-baseline justify-between gap-4 border-b border-[#f1f5fb] py-3 last:border-0"

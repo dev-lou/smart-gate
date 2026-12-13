@@ -215,8 +215,8 @@ const GUIDES: Guide[] = [
     id: "denied",
     keywords: ["denied", "deny", "reject", "refused", "failed", "why was"],
     title: "To read a denied gate",
-    body: "Each denied read carries its reason, like an unknown face or a pass that has ended. Open Access logs, type the name in the search box, and read the reason.",
-    step: { href: "/dashboard/logs", anchors: ["logs-search"], place: "Access logs" },
+    body: "Each denied read carries its reason, like an unknown face or a pass that has ended. Open Access logs, press Denied on the filter row, and read the reason column.",
+    step: { href: "/dashboard/logs", anchors: ["logs-decision"], place: "Access logs" },
   },
   {
     id: "export",

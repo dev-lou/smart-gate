@@ -1185,6 +1185,12 @@
   box-shadow: 0 0 0 3px rgba(26, 86, 196, 0.14);
 }
 
+/* A search field with a leading icon. The plain `pl-9` utility loses to the
+   shorthand padding above, so the text ran under the magnifier. */
+.form-input.pl-9 {
+  padding-left: 2.25rem;
+}
+
 /* ═══════════════════════════════════════════════════════════════════
    Base UI kit
    Behaviour comes from @base-ui/react. This block is the look only:
@@ -2893,6 +2899,16 @@
 @media (max-width: 1023px) {
   .app-shell {
     display: block;
+    /* The desktop shell is one screen tall and clips. On a phone the page
+       must scroll with the finger, so the shell takes the height it needs. */
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .app-body {
+    overflow-y: visible;
+    overscroll-behavior: auto;
   }
 
   .app-rail {

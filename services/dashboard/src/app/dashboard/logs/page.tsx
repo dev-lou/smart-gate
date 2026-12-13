@@ -28,6 +28,14 @@ import { personName } from "@/lib/personName";
 import Button from "@/components/ui/Button";
 import SplitText from "@/components/ui/SplitText";
 import Select from "@/components/ui/Select";
+import Segmented from "@/components/ui/Tabs";
+import Pagination from "@/components/ui/Pagination";
+
+/** Ten rows a page: enough to read at a glance, short enough to scan. */
+const PAGE_SIZE = 10;
+
+/** The decision chip on the filter row. */
+type Decision = "all" | "granted" | "denied";
 
 interface AccessLog {
   id: string;
@@ -85,6 +93,9 @@ export default function LogsPage() {
     setPickMonth((v) => v || today.slice(0, 7));
   }, []);
   const [search, setSearch] = useState("");
+  /** Every row, or only the grants, or only the denials. */
+  const [decision, setDecision] = useState<Decision>("all");
+  const [page, setPage] = useState(1);
   const [reportOpen, setReportOpen] = useState(false);
   /**
    * Today's granted reads, fetched separately from the table so the attendance
@@ -258,7 +269,27 @@ export default function LogsPage() {
   }, [logs, search]);
 
   // ─── Client-side name search over the loaded (capped) rows ───
-  const visibleLogs = useMemo(() => logs.filter(matchesSearch), [logs, search]);
+  const searched = useMemo(() => logs.filter(matchesSearch), [logs, search]);
+
+  // The decision chip narrows the table and the report. The time in / time out
+  // panel keeps its own rows, so a person's pair stays whole.
+  const visibleLogs = useMemo(
+    () =>
+      decision === "all"
+        ? searched
+        : searched.filter((log) => (decision === "granted" ? log.success : !log.success)),
+    [searched, decision],
+  );
+
+  const pageCount = Math.max(1, Math.ceil(visibleLogs.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = useMemo(
+    () => visibleLogs.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [visibleLogs, currentPage],
+  );
+
+  // A new filter starts at the first page: page 4 of a one-page list is empty.
+  useEffect(() => setPage(1), [search, decision, rangeMode, pickDay, pickMonth]);
 
   // ─── Report (built from the same filtered rows as the table) ───
   const report = useMemo(() => {
@@ -589,6 +620,18 @@ export default function LogsPage() {
             className="form-input pl-9"
           />
         </div>
+        <div data-assist="logs-decision">
+          <Segmented
+            value={decision}
+            onValueChange={(next) => setDecision(next as Decision)}
+            ariaLabel="Decision"
+            items={[
+              { value: "all", label: "All" },
+              { value: "granted", label: "Granted" },
+              { value: "denied", label: "Denied" },
+            ]}
+          />
+        </div>
         <div data-assist="logs-range" className="rounded-xl lg:w-52">
           <Select
             value={rangeMode}
@@ -637,10 +680,11 @@ export default function LogsPage() {
             <p className="text-surface-500 font-medium text-sm max-w-sm">
               There are no access attempts matching your current filters or date range.
             </p>
-            {search || rangeMode !== "24h" ? (
+            {search || decision !== "all" || rangeMode !== "24h" ? (
               <button
                 onClick={() => {
                   setSearch("");
+                  setDecision("all");
                   setRangeMode("24h");
                 }}
                 className="btn-secondary mt-5 flex items-center gap-2 text-sm"
@@ -674,7 +718,7 @@ export default function LogsPage() {
                 </tr>
               </thead>
               <tbody>
-                {visibleLogs.map((log) => (
+                {pageRows.map((log) => (
                   <tr
                     key={log.id}
                     className="border-b border-surface-50 hover:bg-surface-50 transition-colors"
@@ -737,6 +781,16 @@ export default function LogsPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {!loading && visibleLogs.length > 0 && (
+          <Pagination
+            page={currentPage}
+            pageCount={pageCount}
+            total={visibleLogs.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+            noun="logs"
+          />
         )}
       </div>
 

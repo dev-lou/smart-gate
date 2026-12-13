@@ -17,8 +17,8 @@ const DEMO_PASSWORD = "SmartGate2026!";
  * first thing a panel reviewer asks about.
  */
 const CAPABILITIES = [
-  { label: "Face recognition", detail: "template per student" },
-  { label: "Face or QR", detail: "on the tablet" },
+  { label: "QR entry", detail: "student ID or guest pass" },
+  { label: "Both gates", detail: "time in and time out" },
   { label: "Gate log", detail: "every entry, timed" },
 ];
 
@@ -203,7 +203,7 @@ export default function LoginPage() {
               <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
             </span>
             <div className="leading-tight">
-              <p className="text-[13px] font-semibold tracking-tight text-white/90">ISUFST CICT</p>
+              <p className="text-[13px] font-semibold tracking-tight text-white/90">ISUFST CICI</p>
               <p className="font-mono text-[9.5px] uppercase tracking-[0.22em] text-white/40">
                 Access control system
               </p>
@@ -220,7 +220,7 @@ export default function LoginPage() {
               <span className="text-white/40">Every entry.</span>
             </h1>
             <p className="mt-5 max-w-sm text-[13px] leading-relaxed text-white/50">
-              College of Information and Communications Technology
+              College of Informatics and Computing Innovations
             </p>
 
             {/* Desktop-only: on a phone the capability strip would push the
@@ -371,7 +371,7 @@ export default function LoginPage() {
           )}
 
           <p className="mt-8 text-center font-mono text-[9.5px] uppercase tracking-[0.16em] text-surface-400">
-            ISUFST CICT · Smart Gate
+            ISUFST CICI · Smart Gate
           </p>
         </div>
       </section>

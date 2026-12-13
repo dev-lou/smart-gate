@@ -21,6 +21,10 @@ import DateTimeField from "@/components/ui/DateTimeField";
 import SplitText from "@/components/ui/SplitText";
 import { personName, sentenceCase } from "@/lib/personName";
 import { guestPassCode } from "@/lib/guestPass";
+import Pagination from "@/components/ui/Pagination";
+
+/** Ten people a page, the same count Access logs uses. */
+const PEOPLE_PAGE_SIZE = 10;
 import {
   Users,
   UserPlus,
@@ -213,6 +217,9 @@ export default function StudentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  /** Page number for each tab; the two lists scroll apart. */
+  const [studentPage, setStudentPage] = useState(1);
+  const [guestPage, setGuestPage] = useState(1);
   const [deptFilter, setDeptFilter] = useState("ALL");
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [viewing, setViewing] = useState<Student | null>(null);
@@ -1083,6 +1090,24 @@ export default function StudentsPage() {
 
   const activeCount = students.filter((s) => s.is_active).length;
 
+  // ─── Pages: the same slice feeds the grid and the table ───
+  const studentPageCount = Math.max(1, Math.ceil(filtered.length / PEOPLE_PAGE_SIZE));
+  const studentCurrentPage = Math.min(studentPage, studentPageCount);
+  const studentRows = filtered.slice(
+    (studentCurrentPage - 1) * PEOPLE_PAGE_SIZE,
+    studentCurrentPage * PEOPLE_PAGE_SIZE,
+  );
+  const guestPageCount = Math.max(1, Math.ceil(guests.length / PEOPLE_PAGE_SIZE));
+  const guestCurrentPage = Math.min(guestPage, guestPageCount);
+  const guestRows = guests.slice(
+    (guestCurrentPage - 1) * PEOPLE_PAGE_SIZE,
+    guestCurrentPage * PEOPLE_PAGE_SIZE,
+  );
+
+  // A new search or department starts at page 1: page 3 of a one-page list is empty.
+  useEffect(() => setStudentPage(1), [search, deptFilter, personTab]);
+  useEffect(() => setGuestPage(1), [personTab]);
+
   /**
    * A newly enrolled student's code is generated from the student ID they just
    * typed, so show it straight away — the operator can print it before the
@@ -1233,7 +1258,7 @@ export default function StudentsPage() {
           {/* Grid: one card per student, for a quick look */}
           {view === "grid" && filtered.length > 0 && (
             <div className="person-grid">
-              {filtered.map((s) => {
+              {studentRows.map((s) => {
                 const photos = parsePhotos(s.photo_url);
                 return (
                   <article key={s.id} className="person-card">
@@ -1310,6 +1335,17 @@ export default function StudentsPage() {
               })}
             </div>
           )}
+          {view === "grid" && filtered.length > 0 && (
+            <Pagination
+              page={studentCurrentPage}
+              pageCount={studentPageCount}
+              total={filtered.length}
+              pageSize={PEOPLE_PAGE_SIZE}
+              onPageChange={setStudentPage}
+              noun="students"
+              className="mt-4 rounded-xl border border-[#e3eaf5] bg-white"
+            />
+          )}
 
           {/* Table */}
           <div className={`panel overflow-x-auto ${view === "grid" && filtered.length > 0 ? "hidden" : ""}`}>
@@ -1363,7 +1399,7 @@ export default function StudentsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((s) => {
+                    {studentRows.map((s) => {
                       const photos = parsePhotos(s.photo_url);
                       return (
                         <tr
@@ -1455,6 +1491,16 @@ export default function StudentsPage() {
                 </table>
               </div>
             )}
+            {!loading && filtered.length > 0 && (
+              <Pagination
+                page={studentCurrentPage}
+                pageCount={studentPageCount}
+                total={filtered.length}
+                pageSize={PEOPLE_PAGE_SIZE}
+                onPageChange={setStudentPage}
+                noun="students"
+              />
+            )}
           </div>
         </>
       )}
@@ -1465,7 +1511,7 @@ export default function StudentsPage() {
         {/* Grid: one card per guest, for a quick look */}
         {view === "grid" && guests.length > 0 && (
           <div className="person-grid">
-            {guests.map((g) => {
+            {guestRows.map((g) => {
               const photos = parsePhotos(g.photo_url);
               const expiry = g.valid_until ? new Date(g.valid_until) : null;
               const hasExpiry = !!expiry && !Number.isNaN(expiry.getTime());
@@ -1561,6 +1607,17 @@ export default function StudentsPage() {
             })}
           </div>
         )}
+        {view === "grid" && guests.length > 0 && (
+          <Pagination
+            page={guestCurrentPage}
+            pageCount={guestPageCount}
+            total={guests.length}
+            pageSize={PEOPLE_PAGE_SIZE}
+            onPageChange={setGuestPage}
+            noun="guests"
+            className="mt-4 rounded-xl border border-[#e3eaf5] bg-white"
+          />
+        )}
         <div className={`panel ${view === "grid" && guests.length > 0 ? "hidden" : ""}`}>
           {guestsLoading ? (
             <ListSkeleton rows={2} />
@@ -1596,7 +1653,7 @@ export default function StudentsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {guests.map((g) => {
+                  {guestRows.map((g) => {
                     const photos = parsePhotos(g.photo_url);
                     const expiry = g.valid_until ? new Date(g.valid_until) : null;
                     const hasExpiry = !!expiry && !Number.isNaN(expiry.getTime());
@@ -1718,11 +1775,21 @@ export default function StudentsPage() {
                       </tr>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                                  </tbody>
+                </table>
+              </div>
+            )}
+            {!guestsLoading && guests.length > 0 && (
+              <Pagination
+                page={guestCurrentPage}
+                pageCount={guestPageCount}
+                total={guests.length}
+                pageSize={PEOPLE_PAGE_SIZE}
+                onPageChange={setGuestPage}
+                noun="guests"
+              />
+            )}
+          </div>
         </>
       )}
 

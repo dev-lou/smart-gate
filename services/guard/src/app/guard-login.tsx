@@ -68,7 +68,7 @@ export function GuardLoginView({
               <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
             </span>
             <div className="leading-tight">
-              <p className="text-[13px] font-semibold tracking-tight text-white/90">ISUFST CICT</p>
+              <p className="text-[13px] font-semibold tracking-tight text-white/90">ISUFST CICI</p>
               <p className="font-mono text-[9.5px] uppercase tracking-[0.22em] text-white/40">
                 Guard station
               </p>
@@ -228,7 +228,7 @@ export function GuardLoginView({
           )}
 
           <p className="mt-8 text-center font-mono text-[9.5px] uppercase tracking-[0.16em] text-surface-400">
-            ISUFST CICT · Smart Gate
+            ISUFST CICI · Smart Gate
           </p>
         </div>
       </section>
