@@ -100,15 +100,18 @@
   min-width: 0;
 }
 
+/* Transparent school logo: no white plate, the mark sits on the bar itself.
+   The mark is white because the source art is black and would vanish on navy. */
 .qk-logo {
-  width: clamp(38px, 5.4vh, 56px);
-  height: clamp(38px, 5.4vh, 56px);
-  padding: 3px;
-  border-radius: 10px;
-  background: #fff;
+  width: auto;
+  height: clamp(32px, 4.6vh, 46px);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   object-fit: contain;
   flex: none;
-  box-shadow: 0 6px 16px rgba(3, 12, 30, 0.35);
+  box-shadow: none;
+  opacity: 0.96;
 }
 
 .qk-school {
@@ -920,19 +923,17 @@
   place-items: center;
   width: 58%;
   aspect-ratio: 1;
-  border-radius: 26px;
-  background: #fff;
-  box-shadow:
-    0 24px 60px rgba(2, 10, 26, 0.55),
-    0 0 0 1px rgba(255, 255, 255, 0.6),
-    0 0 0 8px rgba(255, 255, 255, 0.05);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   animation: qk-lift 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .qk-crest-plate img {
-  width: 82%;
-  height: 82%;
+  width: 92%;
+  height: auto;
   object-fit: contain;
+  filter: drop-shadow(0 10px 26px rgba(2, 10, 26, 0.55));
 }
 
 @keyframes qk-lift {
@@ -1661,9 +1662,9 @@
   }
 
   .qk-logo {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
+    width: auto;
+    height: 28px;
+    border-radius: 0;
   }
 
   .qk-school {

@@ -442,6 +442,76 @@
   color: #475569;
 }
 
+/* The summary is one line of small caps, as on a paper report. */
+.report-summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 18px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.report-summary b {
+  font-size: 11px;
+  color: #0f172a;
+}
+.report-summary-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: #cbd5e1;
+}
+
+/* Signature lines, the way a printed report ends. */
+.report-sign {
+  display: flex;
+  gap: 48px;
+  margin-top: 38px;
+  break-inside: avoid;
+}
+.report-sign > div {
+  flex: 1;
+  text-align: center;
+}
+.report-sign-line {
+  display: block;
+  height: 20px;
+  border-bottom: 1px solid #0f172a;
+}
+.report-sign-role {
+  margin-top: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.report-foot {
+  margin-top: 24px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+  text-align: center;
+  font-size: 8.5px;
+  color: #94a3b8;
+}
+
+/* The table reads as the body of the document: hairline rules, top-aligned. */
+.report-table th {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #475569;
+}
+.report-table td {
+  vertical-align: top;
+}
+
 /* ─── Access report: printing ────────────────────────────────
    The report is copied into #print-root, which is a direct child of <body>.
    Hiding the app with `display: none` (not `visibility: hidden`) is what keeps
@@ -587,13 +657,14 @@
 
 .rail-logo {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 52px;
+  height: 30px;
   flex: none;
   place-items: center;
-  border-radius: 9px;
-  background: #fff;
-  padding: 3px;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  opacity: 0.96;
 }
 
 .rail-wordmark {
@@ -615,9 +686,22 @@
 }
 
 .rail-nav {
-  flex: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  /* Without this the list keeps its full height on a short window and pushes
+     the foot out of the rail. */
+  min-height: 0;
   overflow-y: auto;
   padding-bottom: 10px;
+}
+
+/* Auto margins centre the whole list, from Workspace to the stations, in the
+   space between the mark and the account. They give way when there is no room,
+   so no link is ever cut off at the top. */
+.rail-groups {
+  margin-block: auto;
+  padding-block: 10px;
 }
 
 .rail-label {
@@ -631,8 +715,8 @@
 }
 
 /* A hairline over every group after the first, so the rail reads in sections. */
-.rail-nav > div + div > .rail-label,
-.rail-nav > .rail-label {
+.rail-groups > div + div > .rail-label,
+.rail-groups > .rail-label {
   margin-top: 4px;
   padding-top: 16px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -692,14 +776,6 @@
   opacity: 0.85;
 }
 
-/* The station links leave the console, so a clear line sets them apart from
-   the pages above. */
-.rail-nav .rail-stations > .rail-label {
-  margin-top: 10px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
-}
-
 .nav-link[aria-current="page"] .nav-icon {
   opacity: 1;
 }
@@ -714,6 +790,7 @@
 }
 
 .rail-foot {
+  flex: none;
   padding: 12px 12px 14px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -891,7 +968,11 @@
 }
 
 .app-main {
-  max-width: 1400px;
+  /* The page fills the panel at every width. A cap only takes hold on very
+     wide screens, and it centres the page when it does. */
+  width: 100%;
+  max-width: 1600px;
+  margin-inline: auto;
   padding: 26px 30px 40px;
 }
 
@@ -1938,6 +2019,86 @@
   color: #64748b;
 }
 
+/* The overview cards carry a filled round badge with a soft glow, a faint set
+   of rings in the bottom corner, and a small line for the reads. The rings are
+   a drawing, not data. */
+.stat-card .stat-mark {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(160deg, #16407d, #0b2a5b);
+  box-shadow:
+    0 10px 18px -10px rgba(11, 42, 91, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.stat-card .stat-mark.is-blue {
+  background: linear-gradient(160deg, #3f7be0, #1a56c4);
+  box-shadow:
+    0 10px 18px -10px rgba(26, 86, 196, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.stat-card .stat-mark.is-green {
+  background: linear-gradient(160deg, #35b57a, #0f7a45);
+  box-shadow:
+    0 10px 18px -10px rgba(15, 122, 69, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.stat-card .stat-mark.is-slate {
+  background: linear-gradient(160deg, #8b9dba, #5b6d88);
+  box-shadow:
+    0 10px 18px -10px rgba(91, 109, 136, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.stat-card::before {
+  content: "";
+  position: absolute;
+  right: -52px;
+  bottom: -62px;
+  width: 196px;
+  height: 196px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-radial-gradient(
+    circle at center,
+    rgba(11, 42, 91, 0.08) 0 1px,
+    transparent 1px 22px
+  );
+  -webkit-mask-image: radial-gradient(circle at center, #000 32%, transparent 78%);
+  mask-image: radial-gradient(circle at center, #000 32%, transparent 78%);
+}
+
+.stat-sub {
+  position: relative;
+  z-index: 1;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #8798ad;
+}
+
+.stat-spark {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  z-index: 1;
+  width: 104px;
+  height: 34px;
+}
+
+.stat-spark polyline {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .quick-link {
   display: flex;
   align-items: center;
@@ -2266,6 +2427,55 @@
   border-color: var(--navy, #0b2a5b);
   color: var(--navy, #0b2a5b);
 }
+
+/* The place name inside "Take me there": where the press will land. */
+.assistant-go-place {
+  margin-left: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* Topic list: under an answer the guide cannot match, and behind the topics
+   button in the head. Every topic is a page the console really has. */
+.assistant-topics {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.assistant-topics button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #dde6f4;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #33415c;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-topics button:hover {
+  border-color: var(--navy, #0b2a5b);
+  color: var(--navy, #0b2a5b);
+}
+
+.assistant-topics button span {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8a97ab;
+}
+
 
 .assistant-form {
   display: flex;
@@ -2903,22 +3113,8 @@ element when the motion ends and hover states still work.
   }
 }
 
-/* The rail steps in from the edge it lives on. */
-.rail-brand {
-  animation: sg-step-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.rail-label {
-  animation: sg-step-left 0.4s 0.04s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.nav-link {
-  animation: sg-step-left 0.46s 0.08s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.rail-foot {
-  animation: sg-step-left 0.5s 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
+/* The rail holds still. It is the frame of the page, so it must read right
+   in the first frame: no slide, no fade. */
 
 /* The top bar drops in and its breadcrumb draws across. */
 .app-topbar {
@@ -3130,28 +3326,32 @@ element when the motion ends and hover states still work.
   transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* The fold button sits at the foot of the rail, centred, as the reference
-   console has it. */
-.rail-foot-actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+/* The fold button sits under the mark, below its line. */
+.rail-fold {
+  padding: 10px 12px 8px;
 }
 
 .rail-toggle {
   display: none;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
+  width: 100%;
+  height: 34px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0 10px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.07);
-  color: #a9bcd8;
+  background: rgba(255, 255, 255, 0.06);
+  color: #dbe6f8;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   transition:
     background-color 0.15s linear,
     color 0.15s linear;
+}
+
+.rail-toggle-text {
+  white-space: nowrap;
 }
 
 .rail-toggle:hover {
@@ -3161,7 +3361,21 @@ element when the motion ends and hover states still work.
 
 @media (min-width: 1024px) {
   .rail-toggle {
-    display: grid;
+    display: flex;
+  }
+
+  /* The folded rail is narrow, so the button keeps the icon only. */
+  .app-shell[data-rail="mini"] .rail-fold {
+    padding: 10px 14px 8px;
+  }
+
+  .app-shell[data-rail="mini"] .rail-toggle {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .app-shell[data-rail="mini"] .rail-toggle-text {
+    display: none;
   }
 
   .app-shell[data-rail="mini"] .app-rail {
@@ -3209,19 +3423,6 @@ element when the motion ends and hover states still work.
     padding-inline: 10px;
   }
 
-  /* The group label is hidden in the folded rail, so the line moves to the
-     group itself. */
-  .app-shell[data-rail="mini"] .rail-stations {
-    margin-top: 10px;
-    padding-top: 10px;
-    border-top: 1px solid rgba(255, 255, 255, 0.16);
-  }
-
-  .app-shell[data-rail="mini"] .rail-stations > .rail-label {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -3287,7 +3488,176 @@ table tbody tr:nth-child(8) {
   .list-row,
   .quick-link,
   .chart-bar,
+  .person-card,
   table tbody tr {
     animation: none !important;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   People: the card view
+   One card per student or guest, in the same card style as the overview.
+   The list stays the working view; the grid is for a quick look.
+   ═══════════════════════════════════════════════════════════════════ */
+.view-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.view-switch button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748b;
+  transition:
+    background-color 140ms linear,
+    color 140ms linear;
+}
+
+.view-switch button:hover {
+  color: var(--navy);
+}
+
+.view-switch button.is-on {
+  background: var(--navy);
+  color: #fff;
+}
+
+.person-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.person-card {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow:
+    0 1px 0 rgba(11, 42, 91, 0.03),
+    0 14px 30px -26px rgba(11, 42, 91, 0.55);
+  animation: sg-card-in 0.55s cubic-bezier(0.2, 0.9, 0.24, 1) backwards;
+}
+
+.person-card:nth-child(2) {
+  animation-delay: 0.06s;
+}
+
+.person-card:nth-child(3) {
+  animation-delay: 0.12s;
+}
+
+.person-card:nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+.person-card:nth-child(5) {
+  animation-delay: 0.24s;
+}
+
+.person-card:nth-child(6) {
+  animation-delay: 0.3s;
+}
+
+.person-card:nth-child(7) {
+  animation-delay: 0.36s;
+}
+
+.person-card:nth-child(8) {
+  animation-delay: 0.42s;
+}
+
+/* The photo runs the full width of the card, as the reference catalog has
+   it, and the status chip sits on its top corner. */
+.person-card-media {
+  position: relative;
+  margin: -16px -16px 0;
+}
+
+.person-card-photo {
+  display: block;
+  width: 100%;
+  height: 136px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 17px 17px 0 0;
+  background: #eef3fb;
+  object-fit: cover;
+}
+
+.person-card-photo.is-empty {
+  display: grid;
+  place-items: center;
+  color: #a9b8cc;
+}
+
+.person-card-chip {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #fff;
+  box-shadow: 0 4px 10px -6px rgba(11, 42, 91, 0.6);
+}
+
+.person-card-name {
+  margin-top: 12px;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.person-card-id {
+  margin-top: 2px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8798ad;
+}
+
+.person-card-facts {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.person-card-facts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+}
+
+.person-card-facts dt {
+  color: #8798ad;
+  font-weight: 600;
+}
+
+.person-card-facts dd {
+  overflow: hidden;
+  color: #33445c;
+  font-weight: 600;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f9;
 }

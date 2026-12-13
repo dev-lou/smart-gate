@@ -20,6 +20,7 @@ import Button from "@/components/ui/Button";
 import DateTimeField from "@/components/ui/DateTimeField";
 import SplitText from "@/components/ui/SplitText";
 import { personName, sentenceCase } from "@/lib/personName";
+import { guestPassCode } from "@/lib/guestPass";
 import {
   Users,
   UserPlus,
@@ -38,6 +39,8 @@ import {
   UserRound,
   PhoneCall,
   RefreshCw,
+  LayoutGrid,
+  List,
   Upload,
   Image as ImageIcon,
   QrCode,
@@ -169,6 +172,17 @@ function parsePhotos(photoUrl: string | null): string[] {
   }
 }
 
+/** Load an image for the canvas. A missing image resolves to null, so a code
+    without the school mark still shows and still scans. */
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 function formatDate(ts: string): string {
   const d = new Date(ts);
   return (
@@ -206,6 +220,8 @@ export default function StudentsPage() {
   const [deleting, setDeleting] = useState<Student | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [personTab, setPersonTab] = useState<"students" | "guests">("students");
+  /** The grid opens every time the page loads; the list is for close work. */
+  const [view, setView] = useState<"list" | "grid">("grid");
 
   // ─── Guests (guard app + admin both register here) ───
   const [guests, setGuests] = useState<Guest[]>([]);
@@ -227,31 +243,109 @@ export default function StudentsPage() {
     host_name: "",
     valid_until: "",
   });
-  /** School-ID QR shown to the student: generated from the ID on their card. */
+  /**
+   * The pass QR on screen: a student ID from their card, or a guest pass code
+   * made from the guest record. Both go through the same kiosk reader.
+   */
   const [qrStudent, setQrStudent] = useState<Student | null>(null);
+  const [qrGuest, setQrGuest] = useState<Guest | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
 
+  const qrPerson = qrGuest
+    ? { name: qrGuest.name, code: guestPassCode(qrGuest.id), guest: true }
+    : qrStudent
+      ? { name: qrStudent.name, code: qrStudent.student_id ?? "", guest: false }
+      : null;
+
+  function closeQr() {
+    setQrStudent(null);
+    setQrGuest(null);
+  }
+
+  // The guide opens the guest tab by link, so a guest question lands on the
+  // guest list in one press. Read once, on the first paint.
   useEffect(() => {
-    if (!qrStudent?.student_id) {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "guests" || tab === "students") setPersonTab(tab);
+  }, []);
+
+  useEffect(() => {
+    const code = qrGuest ? guestPassCode(qrGuest.id) : (qrStudent?.student_id ?? "");
+    if (!code) {
       setQrDataUrl("");
       return;
     }
     let cancelled = false;
-    QRCode.toDataURL(encodeStudentQr(qrStudent.student_id), {
-      width: 512,
-      margin: 2,
-      errorCorrectionLevel: "M",
-    })
+    const payload = encodeStudentQr(code);
+
+    // Level H recovers about 30% of the code, so the school mark in the middle
+    // does not stop the kiosk camera from reading it.
+    const plain = () =>
+      QRCode.toDataURL(payload, { width: 512, margin: 2, errorCorrectionLevel: "H" });
+
+    // Draw the code on a canvas, then set the school mark on a white plate in
+    // the middle. The plate is about a fifth of the code, which keeps the
+    // modules along the edges clear.
+    const branded = async () => {
+      const [url, logo] = await Promise.all([plain(), loadImage("/qr-mark.png")]);
+      const qrImage = await loadImage(url);
+      if (!qrImage || !logo) return url;
+      const canvas = document.createElement("canvas");
+      canvas.width = qrImage.width;
+      canvas.height = qrImage.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return url;
+      ctx.drawImage(qrImage, 0, 0);
+
+      const plate = Math.round(canvas.width * 0.2);
+      const pad = Math.round(plate * 0.14);
+      const x = Math.round((canvas.width - plate) / 2);
+      const y = Math.round((canvas.height - plate) / 2);
+      const radius = Math.round(plate * 0.2);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(x, y, plate, plate, radius);
+      } else {
+        ctx.rect(x, y, plate, plate);
+      }
+      ctx.fill();
+
+      // Keep the shape of the mark: fit it inside the plate, never squeeze it.
+      const box = plate - pad * 2;
+      const ratio = logo.naturalWidth / (logo.naturalHeight || 1) || 1;
+      const drawW = ratio >= 1 ? box : Math.round(box * ratio);
+      const drawH = ratio >= 1 ? Math.round(box / ratio) : box;
+      ctx.drawImage(
+        logo,
+        x + Math.round((plate - drawW) / 2),
+        y + Math.round((plate - drawH) / 2),
+        drawW,
+        drawH
+      );
+      return canvas.toDataURL("image/png");
+    };
+
+    branded()
       .then((url) => {
         if (!cancelled) setQrDataUrl(url);
       })
-      .catch(() => {
-        if (!cancelled) setQrDataUrl("");
-      });
+      .catch(() =>
+        // If the mark cannot be drawn, show the plain code: it always reads.
+        plain()
+          .then((url) => {
+            if (!cancelled) setQrDataUrl(url);
+          })
+          .catch(() => {
+            if (!cancelled) setQrDataUrl("");
+          })
+      );
+
     return () => {
       cancelled = true;
     };
-  }, [qrStudent]);
+  }, [qrStudent, qrGuest]);
   const [guestOpen, setGuestOpen] = useState(false);
   const [guestForm, setGuestForm] = useState({
     name: "",
@@ -1046,8 +1140,9 @@ export default function StudentsPage() {
         </div>
       </div>
 
-      {/* Students / Guests tabs */}
-      <div className="flex gap-1.5 bg-white border border-surface-200 rounded-xl p-1 self-start mb-6 w-max max-w-full overflow-x-auto">
+      {/* Students / Guests tabs, and the List / Grid switch */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1.5 bg-white border border-surface-200 rounded-xl p-1 w-max max-w-full overflow-x-auto">
         {(
           [
             // Counts stay off the labels until the data is in; a zero that
@@ -1064,6 +1159,7 @@ export default function StudentsPage() {
         ).map((t) => (
           <button
             key={t.id}
+            data-assist={t.id === "guests" ? "tab-guests" : "tab-students"}
             onClick={() => setPersonTab(t.id)}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
               personTab === t.id
@@ -1072,8 +1168,29 @@ export default function StudentsPage() {
             }`}
           >
             {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="view-switch" role="group" aria-label="View">
+          <button
+            type="button"
+            onClick={() => setView("grid")}
+            className={view === "grid" ? "is-on" : ""}
+            aria-pressed={view === "grid"}
+          >
+            <LayoutGrid className="h-4 w-4" />
+            Grid
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => setView("list")}
+            className={view === "list" ? "is-on" : ""}
+            aria-pressed={view === "list"}
+          >
+            <List className="h-4 w-4" />
+            List
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -1113,8 +1230,89 @@ export default function StudentsPage() {
             </div>
           </div>
 
+          {/* Grid: one card per student, for a quick look */}
+          {view === "grid" && filtered.length > 0 && (
+            <div className="person-grid">
+              {filtered.map((s) => {
+                const photos = parsePhotos(s.photo_url);
+                return (
+                  <article key={s.id} className="person-card">
+                    <div className="person-card-media">
+                      {photos.length > 0 ? (
+                        <img src={photos[0]} alt={s.name} className="person-card-photo" />
+                      ) : (
+                        <span className="person-card-photo is-empty">
+                          <UserRound className="h-7 w-7" />
+                        </span>
+                      )}
+                      <span
+                        className="state-badge person-card-chip"
+                        data-tone={s.is_active ? "on" : "off"}
+                      >
+                        <i />
+                        {s.is_active ? "Active" : "Inactive"}
+                      </span>
+                    </div>
+                    <p className="person-card-name">{personName(s.name)}</p>
+                    <p className="person-card-id">
+                      {s.student_id || "No ID"}
+                      {s.person_type === "staff" ? " · Staff" : ""}
+                    </p>
+                    <dl className="person-card-facts">
+                      <div>
+                        <dt>Course</dt>
+                        <dd>{s.department || "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>Year · Section</dt>
+                        <dd>
+                          {s.grade || "—"}
+                          {s.section ? ` · ${s.section}` : ""}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="person-card-actions">
+                      <button
+                        onClick={() => setQrStudent(s)}
+                        title="Show school-ID QR"
+                        className="icon-btn"
+                      >
+                        <QrCode className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => setViewing(s)}
+                        title="View profile"
+                        className="icon-btn"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+                      <button onClick={() => openEdit(s)} title="Edit" className="icon-btn">
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => toggleActive(s)}
+                        disabled={busyId === s.id}
+                        title={s.is_active ? "Deactivate" : "Activate"}
+                        className="icon-btn"
+                      >
+                        <Power className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => setDeleting(s)}
+                        title="Delete"
+                        className="icon-btn is-danger"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
           {/* Table */}
-          <div className="panel overflow-x-auto">
+          <div className={`panel overflow-x-auto ${view === "grid" && filtered.length > 0 ? "hidden" : ""}`}>
             {loading ? (
               <TableSkeleton rows={7} cols={7} />
             ) : filtered.length === 0 ? (
@@ -1263,7 +1461,107 @@ export default function StudentsPage() {
 
       {/* ─── Guests tab ─── */}
       {personTab === "guests" && (
-        <div className="panel">
+        <>
+        {/* Grid: one card per guest, for a quick look */}
+        {view === "grid" && guests.length > 0 && (
+          <div className="person-grid">
+            {guests.map((g) => {
+              const photos = parsePhotos(g.photo_url);
+              const expiry = g.valid_until ? new Date(g.valid_until) : null;
+              const hasExpiry = !!expiry && !Number.isNaN(expiry.getTime());
+              const expired = hasExpiry && expiry!.getTime() < Date.now();
+              const guestStatus = !g.is_active ? "inactive" : expired ? "expired" : "active";
+              return (
+                <article key={g.id} className="person-card">
+                  <div className="person-card-media">
+                    {photos.length > 0 ? (
+                      <img src={photos[0]} alt={g.name} className="person-card-photo" />
+                    ) : (
+                      <span className="person-card-photo is-empty">
+                        <UserRound className="h-7 w-7" />
+                      </span>
+                    )}
+                    <span
+                      className="state-badge person-card-chip"
+                      data-tone={
+                        guestStatus === "active" ? "on" : guestStatus === "expired" ? "warn" : "off"
+                      }
+                    >
+                      <i />
+                      {guestStatus === "active"
+                        ? "Can enter"
+                        : guestStatus === "expired"
+                          ? "Pass expired"
+                          : "Deactivated"}
+                    </span>
+                  </div>
+                  <p className="person-card-name">{personName(g.name)}</p>
+                  <p className="person-card-id">{g.contact || "Guest"}</p>
+                  <dl className="person-card-facts">
+                    <div>
+                      <dt>Purpose</dt>
+                      <dd>{sentenceCase(g.purpose) || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Pass</dt>
+                      <dd>
+                        {hasExpiry
+                          ? `${expired ? "Ended " : "Until "}${formatDate(g.valid_until!)}`
+                          : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="person-card-actions">
+                    <button
+                      onClick={() => setQrGuest(g)}
+                      title={`QR pass for ${personName(g.name)}`}
+                      className="icon-btn"
+                    >
+                      <QrCode className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => setGuestViewing(g)}
+                      title={`View pass for ${personName(g.name)}`}
+                      className="icon-btn"
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => openGuestEdit(g)}
+                      title={`Edit ${personName(g.name)}`}
+                      className="icon-btn"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => openGuestRenew(g)}
+                      title={`Renew pass for ${personName(g.name)}`}
+                      className="icon-btn"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => toggleGuestActive(g)}
+                      disabled={busyId === g.id}
+                      title={g.is_active ? "Deactivate" : "Activate"}
+                      className="icon-btn"
+                    >
+                      <Power className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => setGuestDeleting(g)}
+                      title={`Delete ${personName(g.name)}`}
+                      className="icon-btn is-danger"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+        <div className={`panel ${view === "grid" && guests.length > 0 ? "hidden" : ""}`}>
           {guestsLoading ? (
             <ListSkeleton rows={2} />
           ) : guests.length === 0 ? (
@@ -1367,6 +1665,14 @@ export default function StudentsPage() {
                         <td className="table-cell">
                           <div className="ml-auto flex justify-end gap-1.5">
                             <button
+                              onClick={() => setQrGuest(g)}
+                              title={`QR pass for ${personName(g.name)}`}
+                              aria-label={`QR pass for ${personName(g.name)}`}
+                              className="icon-btn"
+                            >
+                              <QrCode className="w-4 h-4" />
+                            </button>
+                            <button
                               onClick={() => setGuestViewing(g)}
                               title={`View pass for ${personName(g.name)}`}
                               aria-label={`View pass for ${personName(g.name)}`}
@@ -1417,6 +1723,7 @@ export default function StudentsPage() {
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* ─── Guest: read a pass ─── */}
@@ -2719,19 +3026,19 @@ export default function StudentsPage() {
       )}
 
       {/* ─── Guest delete confirm ─── */}
-      {/* ─── School-ID QR ─── */}
-      {qrStudent && (
+      {/* ─── Pass QR: a student ID, or a guest pass code ─── */}
+      {qrPerson && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="qr-print-area bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
             <div className="flex items-start justify-between mb-2">
               <div className="text-left">
-                <h3 className="font-bold text-surface-900 text-lg">{qrStudent.name}</h3>
+                <h3 className="font-bold text-surface-900 text-lg">{qrPerson.name}</h3>
                 <p className="text-xs font-mono font-bold text-surface-500">
-                  {qrStudent.student_id ?? "No student ID"}
+                  {qrPerson.code || (qrPerson.guest ? "No pass code" : "No student ID")}
                 </p>
               </div>
               <button
-                onClick={() => setQrStudent(null)}
+                onClick={closeQr}
                 className="p-2 rounded-lg hover:bg-surface-50 text-surface-400 cursor-pointer"
                 aria-label="Close"
               >
@@ -2741,18 +3048,18 @@ export default function StudentsPage() {
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
-                alt={`QR code for ${qrStudent.name}`}
+                alt={`QR code for ${qrPerson.name}`}
                 className="w-64 h-64 mx-auto my-4"
               />
             ) : (
               <p className="my-10 text-sm font-semibold text-rose-600">
-                {qrStudent.student_id
+                {qrPerson.guest || qrPerson.code
                   ? "Could not generate the QR code."
                   : "Add a student ID to generate a QR code."}
               </p>
             )}
             <p className="text-xs text-surface-500 font-medium">
-              The kiosk scans this code together with the student&apos;s face.
+              The kiosk reads this code. For a guest it also checks the pass end date.
             </p>
             <div className="flex gap-2 mt-4 no-print">
               <button
@@ -2764,7 +3071,7 @@ export default function StudentsPage() {
               {qrDataUrl && (
                 <a
                   href={qrDataUrl}
-                  download={`${qrStudent.student_id}-qr.png`}
+                  download={`${qrPerson.code}-qr.png`}
                   className="flex-1 rounded-xl border border-surface-200 text-surface-700 font-bold py-2.5 text-sm text-center hover:bg-surface-50"
                 >
                   Download

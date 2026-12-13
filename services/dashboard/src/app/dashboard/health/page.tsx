@@ -8,12 +8,9 @@ import Button from "@/components/ui/Button";
 import SplitText from "@/components/ui/SplitText";
 import {
   Activity,
-  Camera,
   RefreshCw,
   Wifi,
-  WifiOff,
   AlertTriangle,
-  MonitorSmartphone,
   Clock3,
 } from "lucide-react";
 
@@ -28,6 +25,12 @@ interface Heartbeat {
   last_error: string | null;
   updated_at: string;
 }
+
+/** The two gates of this campus. Each one always gets a card, online or not. */
+const GATES = [
+  { id: "gate-01", name: "Gate 01", duty: "Time in" },
+  { id: "gate-02", name: "Gate 02 · Exit", duty: "Time out" },
+];
 
 /** A kiosk is OFFLINE when it hasn't reported within this window. */
 const OFFLINE_AFTER_MS = 90_000;
@@ -110,36 +113,46 @@ export default function HealthPage() {
     return () => window.clearInterval(poll);
   }, [authReady, loadHeartbeats]);
 
-  // Single-kiosk deployment: the freshest heartbeat IS the kiosk. Anything
-  // older is a leftover row from a previous install or test browser.
-  const live = heartbeats.length > 0 ? heartbeats[0] : null;
-  const stale = heartbeats.length > 1 ? heartbeats.slice(1) : [];
-  const online = live ? isOnline(live, now) : false;
+  // Two kiosks report now: gate-01 times people in, gate-02 times them out.
+  // Both always show a card. A gate that has sent no heartbeat at all still
+  // gets one, marked never reported, so the page never hides a gate.
+  const live = heartbeats.filter((hb) => isOnline(hb, now));
+  const latest = live.length > 0 ? live[0] : null;
+  const byId = new Map(heartbeats.map((hb) => [hb.kiosk_id, hb]));
+  const gates = GATES.map((gate) => {
+    const hb = byId.get(gate.id) ?? null;
+    return { gate, hb, online: hb ? isOnline(hb, now) : false };
+  });
+  const extras = heartbeats.filter((hb) => !GATES.some((gate) => gate.id === hb.kiosk_id));
 
-  const rows = live
-    ? [
-        {
-          label: "Camera",
-          value: live.camera_ok ? "Live" : "Not working",
-          tone: live.camera_ok ? "ok" : "no",
-        },
-        { label: "Profiles on the tablet", value: String(live.students_count), tone: "plain" },
-        {
-          label: "Logs waiting to upload",
-          value: String(live.unsynced_logs),
-          tone: live.unsynced_logs > 0 ? "warn" : "plain",
-        },
-        {
-          label: "Last sync",
-          value: live.last_sync ? lastSeen(live.last_sync) : "Never",
-          tone: "plain",
-        },
-        { label: "Heartbeat", value: lastSeen(live.updated_at), tone: "plain" },
-        ...(live.fps !== null
-          ? [{ label: "Frame rate", value: `${Math.round(live.fps)} fps`, tone: "plain" }]
-          : []),
-      ]
-    : [];
+  /** One list of health rows per kiosk. Healthy means camera live and no error. */
+  const rowsOf = (hb: Heartbeat) => [
+    {
+      label: "Camera",
+      value: hb.camera_ok ? "Live" : "Not working",
+      tone: hb.camera_ok ? "ok" : "no",
+    },
+    { label: "Profiles on the tablet", value: String(hb.students_count), tone: "plain" },
+    {
+      label: "Logs waiting to upload",
+      value: String(hb.unsynced_logs),
+      tone: hb.unsynced_logs > 0 ? "warn" : "plain",
+    },
+    { label: "Last sync", value: hb.last_sync ? lastSeen(hb.last_sync) : "Never", tone: "plain" },
+    { label: "Heartbeat", value: lastSeen(hb.updated_at), tone: "plain" },
+    ...(hb.fps !== null
+      ? [{ label: "Frame rate", value: `${Math.round(hb.fps)} fps`, tone: "plain" }]
+      : []),
+  ];
+
+  /** What a gate shows before it has ever sent a heartbeat. */
+  const noReportRows = [
+    { label: "Camera", value: "—", tone: "plain" },
+    { label: "Profiles on the tablet", value: "—", tone: "plain" },
+    { label: "Logs waiting to upload", value: "—", tone: "plain" },
+    { label: "Last sync", value: "Never", tone: "plain" },
+    { label: "Heartbeat", value: "Never", tone: "plain" },
+  ];
 
   return (
     <div>
@@ -148,21 +161,23 @@ export default function HealthPage() {
           <p className="page-kicker">Station health</p>
           <SplitText as="h1" className="page-title" text="Kiosk health" />
           <p className="page-sub">
-            The Gate 01 tablet reports every 60 seconds. This page reads every 15.
+            The gate tablets report every 60 seconds. This page reads every 15.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-            {live ? `Checked ${secondsAgo(now, live.updated_at)} s ago` : "No report yet"}
+            {latest ? `Checked ${secondsAgo(now, latest.updated_at)} s ago` : "No report yet"}
           </span>
-          <Button
-            variant="secondary"
-            icon={<RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />}
-            onClick={() => void loadHeartbeats(true)}
-            disabled={refreshing}
-          >
-            Refresh
-          </Button>
+          <span data-assist="health-refresh" className="inline-flex rounded-xl">
+            <Button
+              variant="secondary"
+              icon={<RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />}
+              onClick={() => void loadHeartbeats(true)}
+              disabled={refreshing}
+            >
+              Refresh
+            </Button>
+          </span>
         </div>
       </div>
 
@@ -189,98 +204,97 @@ export default function HealthPage() {
             ))}
           </div>
         </div>
-      ) : !live ? (
-        <div className="panel flex flex-col items-center px-6 py-16 text-center">
-          <span className="mb-4 grid h-14 w-14 place-items-center rounded-2xl border border-[#e3eaf5] bg-[#f8fafd]">
-            <MonitorSmartphone className="h-6 w-6 text-slate-400" />
-          </span>
-          <h2 className="text-[16px] font-bold text-slate-900">No kiosk has reported yet</h2>
-          <p className="mt-1.5 max-w-md text-[13px] font-medium leading-relaxed text-slate-500">
-            Open the kiosk app once with internet. The tablet then writes a heartbeat every minute,
-            and this page shows its camera, its queue and its last sync.
-          </p>
-        </div>
       ) : (
-        <section className="panel">
-          <div className="panel-head">
-            <Wifi className="h-3.5 w-3.5 text-primary-600" />
-            <h2 className="panel-title">Gate 01 · Main entrance</h2>
-            <p className="panel-note">Single-kiosk deployment</p>
-          </div>
+        <div className="grid gap-6">
+          {gates.map(({ gate, hb, online }) => {
+            const healthy = !!hb && online && hb.camera_ok && !hb.last_error;
+            return (
+              <section className="panel" key={gate.id}>
+                <div className="panel-head">
+                  <Wifi className="h-3.5 w-3.5 text-primary-600" />
+                  <h2 className="panel-title">{hb?.kiosk_name || gate.name}</h2>
+                  <p className="panel-note">{gate.id}</p>
+                </div>
 
-          <div className="flex flex-wrap items-center gap-4 border-b border-[#eef2f9] px-5 py-5 sm:px-6">
-            <span
-              className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${
-                online
-                  ? "border-emerald-100 bg-emerald-50 text-emerald-700"
-                  : "border-red-100 bg-red-50 text-red-600"
-              }`}
-            >
-              {online ? <Wifi className="h-5 w-5" /> : <WifiOff className="h-5 w-5" />}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[15px] font-bold text-slate-900">
-                {live.kiosk_name || "Gate 01 kiosk"}
-              </p>
-              <p className="font-mono text-[11px] font-medium text-slate-400">{live.kiosk_id}</p>
-            </div>
-            <span className="state-badge ml-auto" data-tone={online ? "on" : "off"}>
-              <i />
-              {online ? "Online" : "Offline"}
-            </span>
-          </div>
+                <div className="flex flex-wrap items-center gap-4 border-b border-[#eef2f9] px-5 py-5 sm:px-6">
+                  <span
+                    className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl border ${
+                      online
+                        ? "border-emerald-100 bg-emerald-50 text-emerald-700"
+                        : "border-[#e3eaf5] bg-[#f8fafd] text-slate-400"
+                    }`}
+                  >
+                    {online ? <Wifi className="h-5 w-5" /> : <Clock3 className="h-5 w-5" />}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-bold text-slate-900">
+                      {online ? "Reporting now" : hb ? "Not reporting" : "Never reported"}
+                    </p>
+                    <p className="font-mono text-[11px] font-medium text-slate-400">
+                      {gate.duty}
+                      {hb && !online ? ` · ${lastSeen(hb.updated_at)}` : ""}
+                    </p>
+                  </div>
+                  <span
+                    className="state-badge ml-auto"
+                    data-tone={healthy ? "on" : online ? "warn" : "off"}
+                  >
+                    <i />
+                    {healthy ? "Healthy" : online ? "Check" : "Offline"}
+                  </span>
+                </div>
 
-          <dl className="px-5 sm:px-6">
-            {rows.map((row) => (
-              <div
-                key={row.label}
-                className="flex items-baseline justify-between gap-4 border-b border-[#f1f5fb] py-3 last:border-0"
-              >
-                <dt className="text-[12.5px] font-semibold text-slate-500">{row.label}</dt>
-                <dd
-                  className={`font-mono text-[12px] font-semibold tabular-nums ${
-                    row.tone === "ok"
-                      ? "text-emerald-700"
-                      : row.tone === "no"
-                        ? "text-red-600"
-                        : row.tone === "warn"
-                          ? "text-amber-700"
-                          : "text-slate-800"
-                  }`}
-                >
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
+                <dl className="px-5 sm:px-6">
+                  {(hb ? rowsOf(hb) : noReportRows).map((row) => (
+                    <div
+                      key={row.label}
+                      className="flex items-baseline justify-between gap-4 border-b border-[#f1f5fb] py-3 last:border-0"
+                    >
+                      <dt className="text-[12.5px] font-semibold text-slate-500">{row.label}</dt>
+                      <dd
+                        className={`font-mono text-[12px] font-semibold tabular-nums ${
+                          row.tone === "ok"
+                            ? "text-emerald-700"
+                            : row.tone === "no"
+                              ? "text-red-600"
+                              : row.tone === "warn"
+                                ? "text-amber-700"
+                                : "text-slate-800"
+                        }`}
+                      >
+                        {row.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
 
-          {live.last_error && (
-            <div className="m-5 flex items-start gap-2 rounded-lg border-l-2 border-[#c8a45c] bg-[#fdf9f0] px-3.5 py-2.5 text-[12px] font-medium text-[#6b5220] sm:mx-6">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Last error: {live.last_error}
-            </div>
-          )}
-        </section>
+                {hb?.last_error && (
+                  <div className="m-5 flex items-start gap-2 rounded-lg border-l-2 border-[#c8a45c] bg-[#fdf9f0] px-3.5 py-2.5 text-[12px] font-medium text-[#6b5220] sm:mx-6">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    Last error: {hb.last_error}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
       )}
 
-      {stale.length > 0 && (
+      {extras.length > 0 && (
         <section className="mt-6 panel">
           <div className="panel-head">
             <Activity className="h-3.5 w-3.5 text-slate-500" />
             <h2 className="panel-title">
-              {stale.length} older record{stale.length === 1 ? "" : "s"}
+              {extras.length} other tablet{extras.length === 1 ? "" : "s"}
             </h2>
-            <p className="panel-note">Not live kiosks</p>
+            <p className="panel-note">Not one of the two gates</p>
           </div>
           <div className="px-5 py-2 sm:px-6">
             <p className="py-3 text-[12.5px] font-medium leading-relaxed text-slate-500">
-              Leftover rows from a previous install or a test browser. The card above is the real
-              kiosk. To clear them, run this in Supabase:{" "}
-              <code className="rounded bg-[#f2f6fc] px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                delete from kiosk_heartbeats where kiosk_id != &apos;gate-01&apos;
-              </code>
+              A leftover row from a test browser shows here. The two gates above always keep their
+              card.
             </p>
-            {stale.map((hb) => (
+            {extras.map((hb) => (
               <div
                 key={hb.kiosk_id}
                 className="flex items-center justify-between gap-3 border-t border-[#f1f5fb] py-3"

@@ -271,7 +271,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="rail-brand">
             <span className="rail-logo">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
+              <img src="/isufst-logo-light.png" alt="" className="h-full w-full object-contain" />
             </span>
             <span className="rail-brand-text min-w-0 flex-1">
               <span className="rail-wordmark block">Smart Gate</span>
@@ -287,8 +287,32 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </button>
           </div>
 
+          {/* The fold button sits under the mark, below its line. */}
+          <div className="rail-fold">
+            <button
+              type="button"
+              className="rail-toggle"
+              onClick={toggleRail}
+              aria-label={railMini ? "Show the menu labels" : "Hide the menu labels"}
+              aria-pressed={railMini}
+              title={railMini ? "Show labels" : "Hide labels"}
+            >
+              {railMini ? (
+                <PanelLeftOpen className="h-[18px] w-[18px]" />
+              ) : (
+                <PanelLeftClose className="h-[18px] w-[18px]" />
+              )}
+              <span className="rail-toggle-text">
+                {railMini ? "Expand" : "Collapse"}
+              </span>
+            </button>
+          </div>
+
           <nav className="rail-nav" aria-label="Console">
-            {NAV_GROUPS.map((group) => (
+            {/* One list, centred in the rail between the mark and the
+                account. */}
+            <div className="rail-groups">
+              {NAV_GROUPS.map((group) => (
               <div key={group.label}>
                 <p className="rail-label">{group.label}</p>
                 {group.items.map((item) => {
@@ -309,28 +333,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       <span className="nav-text">{item.label}</span>
                     </Link>
                   );
-                })}
-              </div>
-            ))}
-
-            <div className="rail-stations">
-              <p className="rail-label">Open station</p>
-              {STATIONS.map((station) => (
-                <a
-                  key={station.key}
-                  href={station.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="nav-link"
-                >
-                  <span className="nav-icon">
-                    <station.icon className="h-5 w-5" />
-                  </span>
-                  <span className="nav-text">{station.label}</span>
-                  <span className="nav-tag">
-                    {IS_DEV ? station.port : <ArrowUpRight className="h-3 w-3" />}
-                  </span>
-                </a>
+                  })}
+                </div>
               ))}
             </div>
           </nav>
@@ -357,22 +361,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <p className="rail-school" title={schoolName}>
               {schoolName}
             </p>
-            <div className="rail-foot-actions">
-              <button
-                type="button"
-                className="rail-toggle"
-                onClick={toggleRail}
-                aria-label={railMini ? "Show the menu labels" : "Hide the menu labels"}
-                aria-pressed={railMini}
-                title={railMini ? "Show labels" : "Hide labels"}
-              >
-                {railMini ? (
-                  <PanelLeftOpen className="h-[18px] w-[18px]" />
-                ) : (
-                  <PanelLeftClose className="h-[18px] w-[18px]" />
-                )}
-              </button>
-            </div>
           </div>
         </aside>
 

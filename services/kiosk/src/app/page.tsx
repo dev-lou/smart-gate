@@ -37,7 +37,6 @@ import { normalizeStudentId, parseQrPayload } from "@/lib/qr";
 import { decodeQrText, decodeQrTextWithZxing } from "@/lib/qrScan";
 import { fullSync, initSupabase, uploadLogs } from "@/lib/supabase";
 import { startHeartbeat, stopHeartbeat } from "@/lib/heartbeat";
-import { rebuildFaceTemplates } from "@/lib/templates";
 import { playCue, unlockAudio } from "@/lib/voice";
 
 // ─── Timing ─────────────────────────────────────────────────
@@ -129,8 +128,6 @@ export default function QrTerminalPage() {
   const [clock, setClock] = useState("");
   const [enrolled, setEnrolled] = useState(0);
   const [faceReady, setFaceReady] = useState(false);
-  const [rebuildBusy, setRebuildBusy] = useState(false);
-  const [rebuildNote, setRebuildNote] = useState<string | null>(null);
   /** Photos that failed to load, by URL, so one broken photo never hides both cards. */
   const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   /** Text of a code the camera read that is not a school ID. */
@@ -862,28 +859,6 @@ export default function QrTerminalPage() {
     setQueueLoading(false);
   }, []);
 
-  /** Rebuild the face templates of every profile that has none. */
-  const rebuildTemplates = useCallback(async () => {
-    setRebuildBusy(true);
-    setRebuildNote("Reading the stored photos…");
-    try {
-      const result = await rebuildFaceTemplates(false, (done, total) =>
-        setRebuildNote(`Checked ${done} of ${total}…`),
-      );
-      setRebuildNote(
-        result.built === 0
-          ? "No new template. The photos show no clear face."
-          : `${result.built} ${result.built === 1 ? "template" : "templates"} built from ${result.total} profiles.`,
-      );
-      const faces = await getEnrolledFaces();
-      enrolledFacesRef.current = faces as unknown as EnrolledFace[];
-      await refreshStats();
-    } catch (err) {
-      setRebuildNote(err instanceof Error ? err.message : "The rebuild failed.");
-    }
-    setRebuildBusy(false);
-  }, [refreshStats]);
-
   const forceSync = useCallback(async () => {
     setSyncing(true);
     try {
@@ -929,8 +904,8 @@ export default function QrTerminalPage() {
         ? `${shown} students on screen · record shown`
         : started
           ? otherCode
-            ? `Not a school ID · ${otherCode}`
-            : "Looking for a school ID or a face"
+            ? `Not a QR pass · ${otherCode}`
+            : "Looking for a QR pass"
           : "Ready";
 
   return (
@@ -959,7 +934,11 @@ export default function QrTerminalPage() {
         <header className="qk-topbar">
           <div className="qk-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/isufst-logo.png" alt="ISUFST" className="qk-logo" />
+            <img
+              src="/isufst-logo-light.png"
+              alt="ISUFST"
+              className="qk-logo"
+            />
             <div>
               <p className="qk-school">Iloilo State University of Fisheries Science and Technology</p>
               <p className="qk-sub">Smart Gate · Gate 01 · Main Entrance</p>
@@ -981,12 +960,12 @@ export default function QrTerminalPage() {
           <div className="qk-scan-copy">
             <p className="qk-scan-kicker">Gate 01 · Main entrance</p>
             <h1 className="qk-scan-title">
-              Show your school ID or <em>your face</em>
+              Show your <em>QR code</em>
             </h1>
             <span className="qk-scan-rule" aria-hidden />
             <p className="qk-scan-hint">
               {enrolled > 0
-                ? `${enrolled} records on this terminal · school ID or face`
+                ? `${enrolled} records on this terminal`
                 : "Waiting for records to load"}
             </p>
           </div>
@@ -1188,19 +1167,10 @@ export default function QrTerminalPage() {
             </dl>
 
             {syncInfo.error && <p className="qk-alert">Sync note: {syncInfo.error}</p>}
-            {rebuildNote && <p className="qk-alert">{rebuildNote}</p>}
 
             <div className="qk-actions">
               <button type="button" className="qk-btn is-primary" onClick={forceSync} disabled={syncing}>
                 {syncing ? "Syncing…" : "Force sync"}
-              </button>
-              <button
-                type="button"
-                className="qk-btn"
-                onClick={() => void rebuildTemplates()}
-                disabled={rebuildBusy}
-              >
-                {rebuildBusy ? "Building templates…" : "Rebuild face templates"}
               </button>
               <button type="button" className="qk-btn" onClick={() => window.location.reload()}>
                 Reload terminal
@@ -1310,7 +1280,7 @@ export default function QrTerminalPage() {
               <span className="qk-ring" />
               <span className="qk-crest-plate">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/isufst-logo.png" alt="ISUFST" />
+                <img src="/isufst-logo-light.png" alt="ISUFST" />
               </span>
             </div>
 
@@ -1321,7 +1291,7 @@ export default function QrTerminalPage() {
               Tap to <em>scan</em>
             </h1>
             <span className="qk-start-rule" aria-hidden />
-            <p className="qk-start-sub">Smart Gate · QR or face access terminal</p>
+            <p className="qk-start-sub">Smart Gate · QR pass access terminal</p>
           </div>
 
           <footer className="qk-start-foot">
@@ -1329,7 +1299,7 @@ export default function QrTerminalPage() {
             <span className="qk-sep" aria-hidden />
             <span>{enrolled} records offline</span>
             <span className="qk-sep" aria-hidden />
-            <span>School ID or face</span>
+            <span>QR pass</span>
           </footer>
         </button>
       )}

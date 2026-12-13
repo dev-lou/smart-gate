@@ -1,0 +1,199 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* The kiosk is a fixed-size surface, never a scrolling page. Without an
+     explicit height the camera layer could fall short of the window on mobile
+     and leave a pale band under the feed. */
+  html,
+  body {
+    height: 100%;
+    min-height: 100%;
+    background: #000;
+    @apply text-surface-900 overflow-hidden;
+    font-family: "Urbanist", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* Prevent pull-to-refresh on tablet */
+    overscroll-behavior: none;
+    /* Prevent text selection on kiosk */
+    -webkit-user-select: none;
+    user-select: none;
+    /* Prevent touch callout on iOS */
+    -webkit-touch-callout: none;
+  }
+
+  /* Fullscreen kiosk mode */
+  @media (display-mode: fullscreen) {
+    body {
+      background: #f8fafc;
+    }
+  }
+}
+
+@layer components {
+  /* Clean Light Glass Cards & Pills */
+  .glass-card {
+    @apply bg-white/85 backdrop-blur-xl border border-surface-200/60 shadow-lg text-surface-900 rounded-2xl;
+  }
+
+  .glass-card-light {
+    @apply bg-white/80 backdrop-blur-lg border border-surface-200/60 shadow-md text-surface-800 rounded-2xl;
+  }
+
+  .glass-pill {
+    @apply bg-white/80 backdrop-blur-xl border border-surface-200/60 shadow-md text-surface-800 rounded-full;
+  }
+
+  /* Fullscreen Kiosk Scan Frame Corners */
+  .scan-frame {
+    @apply absolute inset-0 pointer-events-none transition-all duration-300;
+  }
+
+  .scan-corner {
+    @apply absolute w-12 h-12 border-surface-400 transition-all duration-300 pointer-events-none;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+  }
+
+  .scan-corner-tl {
+    @apply top-5 left-5 border-t-[4px] border-l-[4px] rounded-tl-2xl;
+  }
+
+  .scan-corner-tr {
+    @apply top-5 right-5 border-t-[4px] border-r-[4px] rounded-tr-2xl;
+  }
+
+  .scan-corner-bl {
+    @apply bottom-5 left-5 border-b-[4px] border-l-[4px] rounded-bl-2xl;
+  }
+
+  .scan-corner-br {
+    @apply bottom-5 right-5 border-b-[4px] border-r-[4px] rounded-br-2xl;
+  }
+
+  .btn-primary {
+    @apply px-6 py-3.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 hover:from-blue-500 hover:via-indigo-500 hover:to-blue-600 active:from-blue-700 active:to-indigo-800
+           text-white font-semibold rounded-xl transition-all duration-200
+           disabled:opacity-50 disabled:cursor-not-allowed
+           shadow-lg shadow-blue-600/25 hover:shadow-blue-500/35 active:scale-[0.98];
+  }
+
+  .btn-danger {
+    @apply px-6 py-3.5 bg-rose-600 hover:bg-rose-500 active:bg-rose-700
+           text-white font-semibold rounded-xl transition-all duration-200
+           shadow-lg shadow-rose-600/25 active:scale-[0.98];
+  }
+
+  .pulse-ring {
+    animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  @keyframes pulse-ring {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
+  }
+}
+
+/* ── Splash: one surface sized to fit any screen ──────────────────────
+   The splash is a kiosk surface, not a scrolling page. Every block below is
+   sized against viewport HEIGHT, so the emblem, the three cards, the start
+   button and the institutional footer all stay on screen on a 1280x720 wall
+   panel, a portrait tablet, or a phone. Fixed rem sizes overflowed a 720p
+   panel by ~400px and pushed the start button off the bottom.
+   These rules are outside @layer so they win over Tailwind utilities. */
+/* The splash container's own padding also scales with height: a fixed
+   lg:p-14 costs 112px of a 720px panel on its own. */
+.splash-fit {
+  padding: clamp(0.7rem, 2vh, 3.5rem);
+}
+
+.splash-emblem {
+  width: clamp(5.5rem, 13vh, 13rem);
+  height: clamp(5.5rem, 13vh, 13rem);
+}
+
+.splash-emblem-core {
+  width: 80%;
+  height: 80%;
+}
+
+.splash-emblem-core svg {
+  width: clamp(1.75rem, 8vh, 5.5rem);
+  height: clamp(1.75rem, 8vh, 5.5rem);
+}
+
+.splash-logo {
+  width: clamp(2.75rem, 7vh, 4.5rem);
+  height: clamp(2.75rem, 7vh, 4.5rem);
+}
+
+.splash-stage {
+  padding-top: clamp(0.45rem, 1.45vh, 2.5rem);
+  padding-bottom: clamp(0.45rem, 1.45vh, 2.5rem);
+}
+
+/* space-y-* on the stage, but height-driven so short screens close up. */
+.splash-stage > * + * {
+  margin-top: clamp(0.5rem, 1.35vh, 2rem);
+}
+
+.splash-title {
+  font-size: clamp(1.55rem, 4.2vh, 3.75rem);
+}
+
+.splash-subtitle {
+  font-size: clamp(0.8rem, 1.9vh, 1.5rem);
+}
+
+.splash-card {
+  padding: clamp(0.4rem, 1.1vh, 1.5rem);
+}
+
+.splash-card-icon {
+  width: clamp(1.6rem, 3.8vh, 3.5rem);
+  height: clamp(1.6rem, 3.8vh, 3.5rem);
+}
+
+.splash-card-icon svg {
+  width: 62%;
+  height: 62%;
+}
+
+.splash-cta {
+  padding-top: clamp(0.8rem, 2.1vh, 1.75rem);
+  padding-bottom: clamp(0.8rem, 2.1vh, 1.75rem);
+  font-size: clamp(1rem, 2.6vh, 2rem);
+}
+
+/* Custom scrollbar for settings panels */
+::-webkit-scrollbar {
+  width: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 2px;
+}
+
+/* Suppress Next.js development portal/indicator in kiosk */
+nextjs-portal,
+[data-nextjs-toast],
+[data-nextjs-dialog-overlay] {
+  display: none !important;
+}

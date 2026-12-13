@@ -8,6 +8,8 @@ import Select from "@/components/Select";
 import DateTimeField from "@/components/DateTimeField";
 import CountUp from "@/components/CountUp";
 import SplitText from "@/components/SplitText";
+import { guestPassCode, guestQrPayload } from "@/lib/guestPass";
+import { brandedQrDataUrl } from "@/lib/qrMark";
 import {
   ensureFaceBoxDetector,
   detectFaceBoxes,
@@ -49,6 +51,10 @@ import {
   Menu,
   Eye,
   Power,
+  LayoutGrid,
+  List,
+  QrCode,
+  Download,
 } from "lucide-react";
 
 // Demo operator account shown under the sign-in form. Hardcoded on purpose so
@@ -355,6 +361,33 @@ export default function GuardPage() {
   const [lockdownOn, setLockdownOn] = useState(false);
   const [currentTime, setCurrentTime] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  /** The guest directory opens as a grid of pass cards; the list is for close work. */
+  const [guestLayout, setGuestLayout] = useState<"grid" | "list">("grid");
+  /** The pass QR of the guest on screen, as a PNG data URL. */
+  const [guestQr, setGuestQr] = useState("");
+  /** The guest whose pass QR is open on its own, from the QR action. */
+  const [qrGuest, setQrGuest] = useState<GuestRow | null>(null);
+  const qrTarget = qrGuest ?? guestViewing;
+
+  useEffect(() => {
+    if (!qrTarget?.id) {
+      setGuestQr("");
+      return;
+    }
+    let cancelled = false;
+    // Level H, with the school mark in the middle: the same code the admin
+    // console prints, so a guest pass looks the same from either desk.
+    brandedQrDataUrl(guestQrPayload(qrTarget.id))
+      .then((url) => {
+        if (!cancelled) setGuestQr(url);
+      })
+      .catch(() => {
+        if (!cancelled) setGuestQr("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [qrTarget]);
   const [activeTab, setActiveTab] = useState<"home" | "directory" | "guide">("home");
   const [railOpen, setRailOpen] = useState(false);
 
@@ -1295,7 +1328,7 @@ export default function GuardPage() {
         <div className="rail-brand">
           <span className="rail-logo">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/isufst-logo.png" alt="" className="h-full w-full object-contain" />
+            <img src="/isufst-logo-light.png" alt="" className="h-full w-full object-contain" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="rail-wordmark block">Smart Gate</span>
@@ -1359,25 +1392,6 @@ export default function GuardPage() {
             </button>
           </div>
 
-          <div>
-            <p className="rail-label">Gate</p>
-            <p className="rail-gate">
-              <span className="rail-gate-title">Gate 01</span>
-              <span className="rail-gate-sub">Ready · synced</span>
-            </p>
-            <a
-              className="nav-link"
-              href="http://localhost:3000/dashboard"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="nav-icon">
-                <Shield className="h-4 w-4" />
-              </span>
-              Admin console
-              <span className="nav-tag">↗</span>
-            </a>
-          </div>
         </nav>
 
         <div className="rail-foot">
@@ -1439,6 +1453,70 @@ export default function GuardPage() {
           {/* Edit guest details — only the fields the guard can safely change. The
           photos are untouched, so correcting a phone number never touches
           biometric data. */}
+          {/* The QR action: the pass code on its own, ready to show or save.
+              Every guest has one, because the code comes from the record id. */}
+          {qrGuest && (
+            <div className="dialog-backdrop">
+              <div className="dialog-veil" onClick={() => setQrGuest(null)} />
+              <div className="dialog-sheet max-w-[380px]">
+                <div className="dialog-head">
+                  <div className="min-w-0 flex-1">
+                    <p className="page-kicker mb-1.5">Guest pass QR</p>
+                    <h3 className="dialog-title truncate">{displayName(qrGuest.name)}</h3>
+                    <p className="dialog-sub">{guestPassCode(qrGuest.id)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    className="dialog-close"
+                    onClick={() => setQrGuest(null)}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="dialog-body flex flex-col items-center gap-3">
+                  {guestQr ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={guestQr}
+                      alt={`Pass QR for ${displayName(qrGuest.name)}`}
+                      className="h-[220px] w-[220px] rounded-[10px] border border-[#e3eaf5] bg-white p-2"
+                    />
+                  ) : (
+                    <span className="grid h-[220px] w-[220px] place-items-center rounded-[10px] border border-[#e3eaf5] bg-white text-[#93a3b8]">
+                      <QrCode className="h-8 w-8" />
+                    </span>
+                  )}
+                  <p className="text-center text-[11.5px] font-medium leading-relaxed text-[#64748b]">
+                    The gate reads this code when the face is not clear. It stops working when
+                    the pass ends.
+                  </p>
+                </div>
+
+                <div className="dialog-foot">
+                  <button
+                    type="button"
+                    onClick={() => setQrGuest(null)}
+                    className="ui-btn is-secondary is-md flex-1"
+                  >
+                    Close
+                  </button>
+                  {guestQr && (
+                    <a
+                      href={guestQr}
+                      download={`guest-pass-${guestPassCode(qrGuest.id)}.png`}
+                      className="ui-btn is-primary is-md flex-1"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {guestViewing && (
             <div className="dialog-backdrop">
               <div className="dialog-veil" onClick={() => setGuestViewing(null)} />
@@ -1511,6 +1589,45 @@ export default function GuardPage() {
                       </div>
                     ))}
                   </dl>
+                </div>
+
+                <div className="dialog-body">
+                  <div className="flex items-center gap-4 rounded-[12px] border border-[#e3eaf5] bg-[#f8fafd] p-3">
+                    {guestQr ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={guestQr}
+                        alt={`Pass QR for ${displayName(guestViewing.name)}`}
+                        className="h-[112px] w-[112px] shrink-0 rounded-[8px] bg-white p-1"
+                      />
+                    ) : (
+                      <span className="grid h-[112px] w-[112px] shrink-0 place-items-center rounded-[8px] border border-[#e3eaf5] bg-white text-[#93a3b8]">
+                        <QrCode className="h-6 w-6" />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#5b6b82]">
+                        Pass QR
+                      </p>
+                      <p className="mt-0.5 font-mono text-[13px] font-semibold text-[#0f1b2d]">
+                        {guestPassCode(guestViewing.id)}
+                      </p>
+                      <p className="mt-1 text-[11.5px] font-medium leading-relaxed text-[#64748b]">
+                        The gate reads this code when the face is not clear. It stops working when
+                        the pass ends.
+                      </p>
+                      {guestQr && (
+                        <a
+                          href={guestQr}
+                          download={`guest-pass-${guestPassCode(guestViewing.id)}.png`}
+                          className="mt-2 inline-flex items-center gap-1.5 text-[11.5px] font-bold text-[#14459f] hover:underline"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          Download
+                        </a>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="dialog-foot">
@@ -2693,7 +2810,28 @@ export default function GuardPage() {
                       : `${recentEnrollments.length} registered`}
                   </span>
 
-                  <div className="search-field ml-auto w-full sm:w-72">
+                  <div className="view-switch ml-auto" role="group" aria-label="View">
+                    <button
+                      type="button"
+                      className={guestLayout === "grid" ? "is-on" : ""}
+                      onClick={() => setGuestLayout("grid")}
+                      aria-pressed={guestLayout === "grid"}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      Grid
+                    </button>
+                    <button
+                      type="button"
+                      className={guestLayout === "list" ? "is-on" : ""}
+                      onClick={() => setGuestLayout("list")}
+                      aria-pressed={guestLayout === "list"}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      List
+                    </button>
+                  </div>
+
+                  <div className="search-field w-full sm:w-72">
                     <Search />
                     <input
                       type="text"
@@ -2716,6 +2854,110 @@ export default function GuardPage() {
 
                 {filteredEnrollments.length > 0 ? (
                   <>
+                    {guestLayout === "grid" && (
+                      <div className="guest-grid">
+                        {filteredEnrollments.map((guest) => (
+                          <article className="guest-card" key={`grid-${guest.id}`}>
+                            <div className="guest-card-media">
+                              {guest.photoUrls?.[0] ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={guest.photoUrls[0]}
+                                  alt=""
+                                  className="guest-card-photo"
+                                />
+                              ) : (
+                                <span className="guest-card-photo is-empty">
+                                  <Users className="h-7 w-7" />
+                                </span>
+                              )}
+                              <span className="guest-card-pill">
+                                <GuestStatusPill state={guestState(guest)} />
+                              </span>
+                            </div>
+                            <div className="guest-card-body">
+                              <p className="guest-card-name">{displayName(guest.name)}</p>
+                              <p className="guest-card-meta">
+                                {guest.purpose ? displayName(guest.purpose) : "No purpose recorded"}
+                              </p>
+                              <p className="guest-card-meta">
+                                {guest.contact ? `Phone ${guest.contact}` : "No contact"}
+                              </p>
+                              <p className="guest-card-meta">
+                                {guest.host_name ? `Visits ${guest.host_name}` : "No host"}
+                              </p>
+                              <p className="guest-card-meta">
+                                {guest.valid_until
+                                  ? `Pass until ${formatGuestExpiry(guest.valid_until)}`
+                                  : "No end date"}
+                              </p>
+                            </div>
+                            <div className="guest-card-actions">
+                              <button
+                                type="button"
+                                onClick={() => setQrGuest(guest)}
+                                className="icon-btn"
+                                title={`QR pass for ${displayName(guest.name)}`}
+                                aria-label={`QR pass for ${displayName(guest.name)}`}
+                              >
+                                <QrCode className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setGuestViewing(guest)}
+                                className="icon-btn"
+                                title={`View pass for ${displayName(guest.name)}`}
+                                aria-label={`View pass for ${displayName(guest.name)}`}
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openGuestEditor(guest)}
+                                className="icon-btn"
+                                title={`Edit ${displayName(guest.name)}`}
+                                aria-label={`Edit ${displayName(guest.name)}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openRenew(guest)}
+                                className="icon-btn"
+                                title={`Renew pass for ${displayName(guest.name)}`}
+                                aria-label={`Renew pass for ${displayName(guest.name)}`}
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  guest.active
+                                    ? setDeactivatingGuest(guest)
+                                    : handleActivateGuest(guest)
+                                }
+                                disabled={guestActionBusy}
+                                className={guest.active ? "icon-btn is-danger" : "icon-btn"}
+                                title={
+                                  guest.active
+                                    ? `Deactivate ${displayName(guest.name)}`
+                                    : `Activate ${displayName(guest.name)}`
+                                }
+                                aria-label={
+                                  guest.active
+                                    ? `Deactivate ${displayName(guest.name)}`
+                                    : `Activate ${displayName(guest.name)}`
+                                }
+                              >
+                                <Power className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+
+                    {guestLayout === "list" && (
                     <div className="hidden overflow-x-auto lg:block">
                       <table className="w-full border-collapse">
                         <thead>
@@ -2733,14 +2975,23 @@ export default function GuardPage() {
                             <tr className="data-row" key={guest.id}>
                               <td className="table-cell">
                                 <div className="flex items-center gap-3">
-                                  <span className="guest-avatar">
-                                    {guest.name
-                                      .split(" ")
-                                      .map((n) => n[0])
-                                      .slice(0, 2)
-                                      .join("")
-                                      .toUpperCase() || "GU"}
-                                  </span>
+                                  {guest.photoUrls?.[0] ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={guest.photoUrls[0]}
+                                      alt=""
+                                      className="h-9 w-9 shrink-0 rounded-[9px] border border-[#e3eaf5] object-cover"
+                                    />
+                                  ) : (
+                                    <span className="guest-avatar">
+                                      {guest.name
+                                        .split(" ")
+                                        .map((n) => n[0])
+                                        .slice(0, 2)
+                                        .join("")
+                                        .toUpperCase() || "GU"}
+                                    </span>
+                                  )}
                                   <span className="min-w-0">
                                     <span className="block truncate font-semibold text-surface-900">
                                       {displayName(guest.name)}
@@ -2776,6 +3027,15 @@ export default function GuardPage() {
                               </td>
                               <td className="table-cell">
                                 <div className="flex items-center justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setQrGuest(guest)}
+                                    className="icon-btn"
+                                    title={`QR pass for ${displayName(guest.name)}`}
+                                    aria-label={`QR pass for ${displayName(guest.name)}`}
+                                  >
+                                    <QrCode className="h-3.5 w-3.5" />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => setGuestViewing(guest)}
@@ -2832,18 +3092,29 @@ export default function GuardPage() {
                         </tbody>
                       </table>
                     </div>
+                    )}
 
+                    {guestLayout === "list" && (
                     <div className="lg:hidden">
                       {filteredEnrollments.map((guest) => (
                         <div className="guest-row items-start" key={`card-${guest.id}`}>
-                          <span className="guest-avatar">
-                            {guest.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .slice(0, 2)
-                              .join("")
-                              .toUpperCase() || "GU"}
-                          </span>
+                          {guest.photoUrls?.[0] ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={guest.photoUrls[0]}
+                              alt=""
+                              className="h-9 w-9 shrink-0 rounded-[9px] border border-[#e3eaf5] object-cover"
+                            />
+                          ) : (
+                            <span className="guest-avatar">
+                              {guest.name
+                                .split(" ")
+                                .map((n) => n[0])
+                                .slice(0, 2)
+                                .join("")
+                                .toUpperCase() || "GU"}
+                            </span>
+                          )}
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="guest-name">{displayName(guest.name)}</p>
@@ -2899,6 +3170,7 @@ export default function GuardPage() {
                         </div>
                       ))}
                     </div>
+                    )}
                   </>
                 ) : (
                   <div className="px-6 py-14 text-center">

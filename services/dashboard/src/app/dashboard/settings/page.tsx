@@ -80,6 +80,12 @@ const RETIRED_KEYS = new Set([
   "lockdown_reason",
 ]);
 
+/**
+ * Keys the console does not show. The kiosk still reads the face threshold
+ * from the cloud, so the row stays in the table; the console hides it.
+ */
+const HIDDEN_KEYS = new Set(["face_recognition_threshold"]);
+
 /** Keys from the retired uniform, YOLO and fingerprint models. */
 const RETIRED_KEY_RE = /^(uniform_|yolo_|fingerprint_)|_uniform|^gate_open_duration$/;
 
@@ -90,7 +96,7 @@ const SECTIONS: { title: string; icon: typeof SlidersHorizontal; keys: string[] 
   {
     title: "Recognition",
     icon: SlidersHorizontal,
-    keys: ["face_recognition_threshold", "voice_enabled"],
+    keys: ["voice_enabled"],
   },
   {
     title: "Identity",
@@ -130,7 +136,7 @@ export default function SettingsPage() {
       const rows = settingsRes.data ?? [];
       const byKey = new Map(rows.map((r) => [r.key, r]));
       // Every known key gets a row, even before it is saved for the first time.
-      const known = KNOWN_KEYS.map(
+      const known = KNOWN_KEYS.filter((key) => !HIDDEN_KEYS.has(key)).map(
         (key) =>
           byKey.get(key) ?? {
             key,
@@ -140,7 +146,10 @@ export default function SettingsPage() {
       );
       const extras = rows.filter(
         (r) =>
-          !KNOWN_KEYS.includes(r.key) && !RETIRED_KEYS.has(r.key) && !RETIRED_KEY_RE.test(r.key),
+          !KNOWN_KEYS.includes(r.key) &&
+          !RETIRED_KEYS.has(r.key) &&
+          !HIDDEN_KEYS.has(r.key) &&
+          !RETIRED_KEY_RE.test(r.key),
       );
       setSettings([...known, ...extras]);
     }

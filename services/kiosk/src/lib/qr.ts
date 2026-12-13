@@ -42,6 +42,23 @@ export function encodeStudentQr(studentId: string): string {
   return `${QR_PREFIX}${studentId.trim()}`;
 }
 
+/**
+ * The pass code a guest carries.
+ *
+ * A guest record has no student ID, so the code comes from the record id:
+ * stable for the life of the pass, short enough to read aloud over a phone,
+ * and shaped like a student ID so the same reader accepts it.
+ */
+export function guestPassCode(guestId: string): string {
+  const clean = (guestId || "").replace(/[^a-z0-9]/gi, "").toUpperCase();
+  return `GST-${clean.slice(0, 8) || "UNKNOWN"}`;
+}
+
+/** Build the payload printed on a guest pass. */
+export function encodeGuestQr(guestId: string): string {
+  return encodeStudentQr(guestPassCode(guestId));
+}
+
 /** The shape of a student ID: letters, digits, dashes, no spaces. */
 const ID_SHAPE = /^[A-Z0-9][A-Z0-9._-]{2,31}$/;
 

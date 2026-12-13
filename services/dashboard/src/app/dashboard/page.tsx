@@ -16,7 +16,8 @@ import SplitText from "@/components/ui/SplitText";
 import {
   Users,
   Activity,
-  ShieldCheck,
+  UserCheck,
+  AlertTriangle,
   ChevronRight,
   ClipboardList,
   Settings,
@@ -33,9 +34,16 @@ interface DashboardStats {
   students: number;
   activeStudents: number;
   logsInRange: number;
-  successRate: number | null;
   activeGates: number;
   totalGates: number;
+  /** The freshest kiosk report: healthy, camera or sync trouble, or no report. */
+  kioskHealth: "healthy" | "attention" | "offline";
+  /** Seconds since the freshest kiosk report, for the card note. */
+  kioskAge: number | null;
+  /** Distinct people granted entry since midnight. */
+  enteredToday: number;
+  enteredStudents: number;
+  enteredGuests: number;
 }
 
 interface RecentLog {
@@ -53,9 +61,13 @@ const EMPTY_STATS: DashboardStats = {
   students: 0,
   activeStudents: 0,
   logsInRange: 0,
-  successRate: null,
   activeGates: 0,
   totalGates: 0,
+  kioskHealth: "offline",
+  kioskAge: null,
+  enteredToday: 0,
+  enteredStudents: 0,
+  enteredGuests: 0,
 };
 
 const RANGES = [
@@ -173,7 +185,10 @@ export default function DashboardPage() {
       if (isRefresh) setRefreshing(true);
       const since = rangeStart(range);
 
-      const [students, activeStudents, logsInRange, rangeRows, heartbeats, logs] =
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+
+      const [students, activeStudents, logsInRange, rangeRows, heartbeats, logs, todayRows] =
         await Promise.all([
           supabase.from("students").select("id", { count: "exact", head: true }),
           supabase
@@ -185,7 +200,9 @@ export default function DashboardPage() {
             .select("id", { count: "exact", head: true })
             .gte("created_at", since),
           supabase.from("access_logs").select("success, created_at").gte("created_at", since),
-          supabase.from("kiosk_heartbeats").select("updated_at"),
+          supabase
+            .from("kiosk_heartbeats")
+            .select("updated_at, camera_ok, last_error"),
           supabase
             .from("access_logs")
             .select(
@@ -193,22 +210,65 @@ export default function DashboardPage() {
             )
             .order("created_at", { ascending: false })
             .limit(6),
+          supabase
+            .from("access_logs")
+            .select("person_name, person_type, direction")
+            .gte("device_timestamp", startOfToday.toISOString())
+            .eq("success", true)
+            .limit(1000),
         ]);
 
       const total = logsInRange.count || 0;
-      const grants = rangeRows.data?.filter((row) => row.success).length || 0;
       const now = Date.now();
-      const gates = heartbeats.data ?? [];
+      const gates = (heartbeats.data ?? []) as {
+        updated_at: string;
+        camera_ok: boolean | null;
+        last_error: string | null;
+      }[];
+
+      // The freshest report is the live kiosk. It is healthy when it arrived
+      // inside the 90 s window, the camera is ready and it holds no error.
+      const freshest = gates.reduce<(typeof gates)[number] | null>(
+        (best, hb) => (!best || new Date(hb.updated_at) > new Date(best.updated_at) ? hb : best),
+        null,
+      );
+      const ageMs = freshest ? now - new Date(freshest.updated_at).getTime() : null;
+      const fresh = ageMs !== null && ageMs < 90_000;
+      const kioskHealth: DashboardStats["kioskHealth"] = !fresh
+        ? "offline"
+        : freshest?.camera_ok === false || freshest?.last_error
+          ? "attention"
+          : "healthy";
+
+      const enteredAll = new Set<string>();
+      const enteredStudents = new Set<string>();
+      const enteredGuests = new Set<string>();
+      for (const row of (todayRows.data ?? []) as {
+        person_name: string | null;
+        person_type: string | null;
+        direction: string | null;
+      }[]) {
+        // A time out from the exit kiosk is not an arrival.
+        const direction = (row.direction || "").trim().toLowerCase();
+        if (direction === "out" || direction === "exit") continue;
+        const key = (row.person_name || "unknown").toLowerCase();
+        enteredAll.add(key);
+        if ((row.person_type || "") === "guest") enteredGuests.add(key);
+        else enteredStudents.add(key);
+      }
 
       setStats({
         students: students.count || 0,
         activeStudents: activeStudents.count || 0,
         logsInRange: total,
-        successRate: total > 0 ? Math.round((grants / total) * 100) : null,
-        activeGates: gates.filter(
-          (hb: { updated_at: string }) => now - new Date(hb.updated_at).getTime() < 90_000,
-        ).length,
+        activeGates: gates.filter((hb) => now - new Date(hb.updated_at).getTime() < 90_000)
+          .length,
         totalGates: gates.length,
+        kioskHealth,
+        kioskAge: ageMs === null ? null : Math.max(0, Math.round(ageMs / 1000)),
+        enteredToday: enteredAll.size,
+        enteredStudents: enteredStudents.size,
+        enteredGuests: enteredGuests.size,
       });
       setRecentLogs(logs.data ?? []);
       setBuckets(buildBuckets((rangeRows.data ?? []) as { created_at: string }[], range));
@@ -248,8 +308,8 @@ export default function DashboardPage() {
       `Smart Gate — ${rangeMeta.label}`,
       `Students: ${stats.students} (${stats.activeStudents} active)`,
       `Reads: ${stats.logsInRange}`,
-      `Success rate: ${stats.successRate === null ? "no reads" : `${stats.successRate}%`}`,
-      `Kiosks reporting: ${stats.activeGates}/${stats.totalGates}`,
+      `Entered today: ${stats.enteredToday} (${stats.enteredStudents} students, ${stats.enteredGuests} guests)`,
+      `Kiosk health: ${stats.kioskHealth}`,
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -258,6 +318,15 @@ export default function DashboardPage() {
       pushToast("error", "The browser blocked the copy");
     }
   }
+
+  /** A small line for the corner of a card. It reads the real counts. */
+  const sparkPoints = (values: number[]) => {
+    const top = Math.max(...values, 1);
+    const step = 100 / Math.max(values.length - 1, 1);
+    return values
+      .map((value, i) => `${(i * step).toFixed(1)},${(34 - (value / top) * 32).toFixed(1)}`)
+      .join(" ");
+  };
 
   const cards = [
     {
@@ -273,25 +342,45 @@ export default function DashboardPage() {
       sub: rangeMeta.sub,
       icon: Activity,
       tone: "blue" as const,
+      spark: buckets.map((bucket) => bucket.count),
     },
     {
-      label: "Success rate",
-      value: stats.successRate === null ? "—" : <CountUp value={stats.successRate} suffix="%" />,
-      sub: stats.successRate === null ? "no reads in this range" : "grants vs denials",
-      icon: ShieldCheck,
+      label: "Entered today",
+      value: <CountUp value={stats.enteredToday} />,
+      sub:
+        stats.enteredToday === 0
+          ? "no entry since midnight"
+          : `${stats.enteredStudents} students · ${stats.enteredGuests} guests`,
+      icon: UserCheck,
       tone: "green" as const,
     },
     {
-      label: "Kiosks reporting",
-      value: (
-        <>
-          <CountUp value={stats.activeGates} />/{stats.totalGates}
-        </>
-      ),
-      sub: stats.totalGates === 0 ? "no kiosk yet" : "in the last 90 seconds",
-      icon: stats.activeGates > 0 ? Wifi : WifiOff,
-      tone: "slate" as const,
-      live: stats.activeGates > 0,
+      label: "Kiosk health",
+      value:
+        stats.kioskHealth === "healthy"
+          ? "Healthy"
+          : stats.kioskHealth === "attention"
+            ? "Check"
+            : "Offline",
+      sub:
+        stats.kioskHealth === "healthy"
+          ? `camera and sync OK · reported ${stats.kioskAge ?? 0} s ago`
+          : stats.kioskHealth === "attention"
+            ? "reporting · camera or sync needs a look"
+            : "no report in the last 90 seconds",
+      icon:
+        stats.kioskHealth === "offline"
+          ? WifiOff
+          : stats.kioskHealth === "attention"
+            ? AlertTriangle
+            : Wifi,
+      tone:
+        stats.kioskHealth === "healthy"
+          ? ("green" as const)
+          : stats.kioskHealth === "attention"
+            ? ("navy" as const)
+            : ("slate" as const),
+      live: stats.kioskHealth === "healthy",
     },
   ];
 
@@ -351,11 +440,21 @@ export default function DashboardPage() {
             <div className="flex items-start justify-between gap-3">
               <p className="stat-label">{card.label}</p>
               <span className={`stat-mark is-${card.tone}`}>
-                <card.icon className="h-4 w-4" />
+                <card.icon className="h-[18px] w-[18px]" />
               </span>
             </div>
             <p className="stat-value mt-4">{card.value}</p>
-            <p className="mt-2 text-[11.5px] font-medium text-[#8798ad]">{card.sub}</p>
+            <p className="stat-sub mt-2">{card.sub}</p>
+            {"spark" in card && card.spark && card.spark.some((n) => n > 0) ? (
+              <svg
+                className="stat-spark"
+                viewBox="0 0 100 36"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <polyline points={sparkPoints(card.spark)} />
+              </svg>
+            ) : null}
           </div>
         ))}
       </div>
@@ -416,7 +515,7 @@ export default function DashboardPage() {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
         {/* Recent activity */}
-        <div className="panel xl:col-span-3">
+        <div className="panel xl:col-span-3" data-assist="recent-activity">
           <div className="panel-head">
             <Activity className="h-3.5 w-3.5 text-slate-400" />
             <h2 className="panel-title">Recent access activity</h2>

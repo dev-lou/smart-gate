@@ -10,10 +10,19 @@ import { ConsoleFilterClient } from "@/components/ConsoleFilterClient";
 export const metadata: Metadata = {
   title: "Smart Gate — Access Control",
   description:
-    "Access terminal for the Smart Gate — read the school ID or the face, show the record, keep the log",
+    "Access terminal for the Smart Gate — read the QR pass or the face, show the record, keep the log",
   manifest: "/manifest.json",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ??
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3002"),
+  ),
   icons: {
-    icon: [{ url: "/icon-192.svg", type: "image/svg+xml" }],
+    icon: [{ url: "/logo-icon.svg", type: "image/svg+xml" }],
+  },
+  openGraph: {
+    title: "Smart Gate — Access Control",
+    description: "Access terminal for the Smart Gate — read the QR pass or the face",
+    images: [{ url: "/isufst-logo-transparent.png", width: 601, height: 418, alt: "ISUFST" }],
   },
   appleWebApp: {
     capable: true,

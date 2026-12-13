@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { TableSkeleton } from "@/components/Skeleton";
@@ -11,11 +10,12 @@ import {
   RefreshCw,
   XCircle,
   SearchX,
-  Printer,
+  FileDown,
   Download,
   FileText,
   Search,
   X,
+  Clock3,
 } from "lucide-react";
 import {
   collapseRepeats,
@@ -27,7 +27,6 @@ import { displayDecision } from "@/lib/decisionText";
 import { personName } from "@/lib/personName";
 import Button from "@/components/ui/Button";
 import SplitText from "@/components/ui/SplitText";
-import Segmented from "@/components/ui/Tabs";
 import Select from "@/components/ui/Select";
 
 interface AccessLog {
@@ -46,20 +45,45 @@ interface AccessLog {
   created_at: string;
 }
 
+/** A read is a time out when the exit kiosk (gate 02) wrote it. */
+function isTimeOut(direction: string | null | undefined): boolean {
+  const value = (direction || "").trim().toLowerCase();
+  return value === "out" || value === "exit";
+}
+
+/** The direction in the words a reader expects. Old rows say "entry". */
+function directionLabel(direction: string | null | undefined): string {
+  return isTimeOut(direction) ? "Time out" : "Time in";
+}
+
 export default function LogsPage() {
   const router = useRouter();
   const [logs, setLogs] = useState<AccessLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [authReady, setAuthReady] = useState(false);
   const [error, setError] = useState("");
-  const [filter, setFilter] = useState<"all" | "granted" | "denied">("all");
-  const [dateRange, setDateRange] = useState("24h");
   const RANGES = [
     { value: "1h", label: "Last hour" },
     { value: "24h", label: "Last 24 hours" },
     { value: "7d", label: "Last 7 days" },
     { value: "30d", label: "Last 30 days" },
+    { value: "day", label: "Pick a day" },
+    { value: "month", label: "Pick a month" },
   ] as const;
+  type RangeMode = (typeof RANGES)[number]["value"];
+  const [rangeMode, setRangeMode] = useState<RangeMode>("24h");
+  /** "YYYY-MM-DD" for the picked day, and "YYYY-MM" for the picked month. */
+  const [pickDay, setPickDay] = useState("");
+  const [pickMonth, setPickMonth] = useState("");
+
+  // Fill the two pickers on the first client render, so the server and the
+  // browser start from the same markup.
+  useEffect(() => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    setPickDay((v) => v || today);
+    setPickMonth((v) => v || today.slice(0, 7));
+  }, []);
   const [search, setSearch] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
   /**
@@ -67,6 +91,21 @@ export default function LogsPage() {
    * panel always covers the whole day regardless of the table's date filter.
    */
   const [todayGrants, setTodayGrants] = useState<AccessLogLike[]>([]);
+
+  /** True when a row answers the search box. The table and the pairs share it. */
+  function matchesSearch(log: AccessLog): boolean {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (log.person_name || "").toLowerCase().includes(q) ||
+      (log.person_type || "").toLowerCase().includes(q) ||
+      (log.method || "").toLowerCase().includes(q) ||
+      (log.failure_reason || "").toLowerCase().includes(q) ||
+      (log.reason_code || "").toLowerCase().includes(q) ||
+      (log.decision_note || "").toLowerCase().includes(q) ||
+      directionLabel(log.direction).toLowerCase().includes(q)
+    );
+  }
 
   useEffect(() => {
     const supabase = getSupabase();
@@ -87,7 +126,24 @@ export default function LogsPage() {
 
   useEffect(() => {
     if (authReady) void loadLogs();
-  }, [authReady, filter, dateRange]);
+  }, [authReady, rangeMode, pickDay, pickMonth]);
+
+  /**
+   * The window the table and the report cover. A picked day runs midnight to
+   * midnight in local time; a picked month runs from the 1st to the 1st.
+   */
+  function rangeWindow(): { since: Date; until: Date | null } {
+    if (rangeMode === "day" && pickDay) {
+      const [y, m, d] = pickDay.split("-").map(Number);
+      return { since: new Date(y, m - 1, d), until: new Date(y, m - 1, d + 1) };
+    }
+    if (rangeMode === "month" && pickMonth) {
+      const [y, m] = pickMonth.split("-").map(Number);
+      return { since: new Date(y, m - 1, 1), until: new Date(y, m, 1) };
+    }
+    const hours = rangeMode === "1h" ? 1 : rangeMode === "7d" ? 168 : rangeMode === "30d" ? 720 : 24;
+    return { since: new Date(Date.now() - hours * 60 * 60 * 1000), until: null };
+  }
 
   async function loadLogs() {
     const supabase = getSupabase();
@@ -95,24 +151,8 @@ export default function LogsPage() {
     setLoading(true);
     setError("");
 
-    const now = new Date();
-    let since: Date;
-    switch (dateRange) {
-      case "1h":
-        since = new Date(now.getTime() - 60 * 60 * 1000);
-        break;
-      case "24h":
-        since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-        break;
-      case "7d":
-        since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
-      case "30d":
-        since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        break;
-      default:
-        since = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    }
+    const { since, until } = rangeWindow();
+    const longRange = rangeMode === "day" || rangeMode === "month";
 
     // Filter and sort on the SCAN time. `created_at` is only when the row
     // reached the cloud, so a kiosk that was offline makes yesterday's reads
@@ -120,12 +160,13 @@ export default function LogsPage() {
     let query = supabase
       .from("access_logs")
       .select("*")
-      .gte("device_timestamp", since.toISOString())
-      .order("device_timestamp", { ascending: false })
-      .limit(200);
+      .gte("device_timestamp", since.toISOString());
 
-    if (filter === "granted") query = query.eq("success", true);
-    else if (filter === "denied") query = query.eq("success", false);
+    if (until) query = query.lt("device_timestamp", until.toISOString());
+
+    query = query
+      .order("device_timestamp", { ascending: false })
+      .limit(longRange ? 500 : 200);
 
     const { data, error: queryError } = await query;
     if (queryError) {
@@ -150,13 +191,16 @@ export default function LogsPage() {
     setLoading(false);
   }
 
-  // 008 entries-today: distinct persons granted today (entry-only, no IN/OUT).
+  // Distinct persons granted a time in today. A time out does not count as an
+  // arrival, so the exit kiosk never inflates this number.
   const entriesToday = useMemo(() => {
     const seen = new Map<string, { name: string; type: string }>();
     for (const g of todayGrants as unknown as {
       person_name: string | null;
       person_type: string | null;
+      direction: string | null;
     }[]) {
+      if (isTimeOut(g.direction)) continue;
       const key = (g.person_name || "Unknown").toLowerCase();
       if (!seen.has(key))
         seen.set(key, { name: g.person_name || "Unknown", type: g.person_type || "" });
@@ -169,36 +213,66 @@ export default function LogsPage() {
     };
   }, [todayGrants]);
 
-  // ─── Client-side name search over the loaded (capped) rows ───
-  const visibleLogs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return logs;
-    return logs.filter(
-      (l) =>
-        (l.person_name || "").toLowerCase().includes(q) ||
-        (l.person_type || "").toLowerCase().includes(q) ||
-        (l.method || "").toLowerCase().includes(q) ||
-        (l.failure_reason || "").toLowerCase().includes(q) ||
-        (l.reason_code || "").toLowerCase().includes(q) ||
-        (l.decision_note || "").toLowerCase().includes(q),
+  /**
+   * Time in and time out, one line per person per day.
+   * Gate 01 writes direction "in", gate 02 writes "out". The first grant in is
+   * the time in and the last grant out is the time out. Denied reads are left
+   * out: a denial is not a crossing.
+   */
+  const timePairs = useMemo(() => {
+    const byPersonDay = new Map<
+      string,
+      { name: string; type: string; inAt: string | null; outAt: string | null }
+    >();
+    const ordered = [...logs]
+      .filter(matchesSearch)
+      .sort(
+        (a, b) =>
+          new Date(a.device_timestamp).getTime() - new Date(b.device_timestamp).getTime(),
+      );
+    for (const log of ordered) {
+      if (!log.success) continue;
+      const at = new Date(log.device_timestamp);
+      if (Number.isNaN(at.getTime())) continue;
+      const name = (log.person_name || "").trim() || "Unknown visitor";
+      const day = `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
+      const key = `${name.toLowerCase()}|${day}`;
+      const row = byPersonDay.get(key) ?? {
+        name,
+        type: log.person_type || "",
+        inAt: null,
+        outAt: null,
+      };
+      if (isTimeOut(log.direction)) row.outAt = log.device_timestamp;
+      else if (!row.inAt) row.inAt = log.device_timestamp;
+      byPersonDay.set(key, row);
+    }
+    const seconds = (iso: string | null) => {
+      if (!iso) return 0;
+      const t = new Date(iso).getTime();
+      return Number.isNaN(t) ? 0 : t;
+    };
+    return [...byPersonDay.values()].sort(
+      (a, b) => seconds(b.outAt ?? b.inAt) - seconds(a.outAt ?? a.inAt),
     );
   }, [logs, search]);
 
+  // ─── Client-side name search over the loaded (capped) rows ───
+  const visibleLogs = useMemo(() => logs.filter(matchesSearch), [logs, search]);
+
   // ─── Report (built from the same filtered rows as the table) ───
   const report = useMemo(() => {
-    const granted = visibleLogs.filter((l) => l.success).length;
-    const denied = visibleLogs.length - granted;
     const byMethod: Record<string, number> = {};
     const byType: Record<string, number> = {};
+    const names = new Set<string>();
     for (const l of visibleLogs) {
       byMethod[l.method || "unknown"] = (byMethod[l.method || "unknown"] || 0) + 1;
       byType[l.person_type || "unknown"] = (byType[l.person_type || "unknown"] || 0) + 1;
+      names.add((l.person_name || "unknown").toLowerCase());
     }
     return {
       total: visibleLogs.length,
-      granted,
-      denied,
-      rate: visibleLogs.length > 0 ? Math.round((granted / visibleLogs.length) * 100) : 0,
+      people: names.size,
       byMethod,
       byType,
     };
@@ -220,14 +294,23 @@ export default function LogsPage() {
     };
   }, [visibleLogs]);
 
-  const dateRangeLabel =
-    dateRange === "1h"
-      ? "Last hour"
-      : dateRange === "24h"
-        ? "Last 24 hours"
-        : dateRange === "7d"
-          ? "Last 7 days"
-          : "Last 30 days";
+  /** The label for the active window, used by the report letterhead. */
+  function rangeLabel(): string {
+    if (rangeMode === "day" && pickDay) {
+      return new Date(`${pickDay}T00:00:00`).toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+    }
+    if (rangeMode === "month" && pickMonth) {
+      return new Date(`${pickMonth}-01T00:00:00`).toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+      });
+    }
+    return RANGES.find((r) => r.value === rangeMode)?.label ?? "Last 24 hours";
+  }
 
   function downloadCsv() {
     const header = [
@@ -250,7 +333,7 @@ export default function LogsPage() {
         l.person_name || "Unknown",
         l.person_type || "",
         l.method,
-        l.direction || "",
+        directionLabel(l.direction),
         l.success ? "Granted" : "Denied",
         (l as AccessLog).reason_code || "",
         displayDecision(l as AccessLog),
@@ -264,7 +347,7 @@ export default function LogsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `access-report-${filter}-${dateRange}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `access-report-${rangeMode}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -272,38 +355,191 @@ export default function LogsPage() {
   }
 
   /**
-   * Print the report, not the dashboard.
+   * Download the report as a PDF, with no print dialog.
    *
-   * The modal lives inside a fixed, scrollable overlay, and hiding the app with
-   * `visibility: hidden` while the report sits in an `overflow`-clipped box is
-   * what produced a blank page in Chrome. Instead the report's own markup is
-   * copied into a body-level node and everything else is `display: none`, so
-   * the printer sees one clean document with no clipped scroll container.
+   * The file is drawn straight onto an A4 page: seal and letterhead, the
+   * summary, the table, then the signature lines. A long report continues on a
+   * new page with the table header repeated.
    */
-  function printReport() {
-    const source = document.getElementById("access-report");
-    const root = document.getElementById("print-root");
-    if (!source || !root) {
-      window.print();
-      return;
+  async function downloadPdf() {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    const pageW = 210;
+    const pageH = 297;
+    const left = 16;
+    const right = pageW - 16;
+    const centre = (left + right) / 2;
+    let y = 16;
+
+    // The seal already on screen, redrawn at print size so the file stays small.
+    try {
+      const seal = document.querySelector<HTMLImageElement>("#access-report .report-seal");
+      if (seal?.complete && seal.naturalWidth > 0) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 216;
+        canvas.height = 216;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          // Keep the shape of the seal, as the page does with object-fit.
+          const fit = Math.min(216 / seal.naturalWidth, 216 / seal.naturalHeight);
+          const w = seal.naturalWidth * fit;
+          const h = seal.naturalHeight * fit;
+          ctx.drawImage(seal, (216 - w) / 2, (216 - h) / 2, w, h);
+          doc.addImage(
+            canvas.toDataURL("image/png"),
+            "PNG",
+            left + (18 - w / 12) / 2,
+            y - 3 + (18 - h / 12) / 2,
+            w / 12,
+            h / 12,
+          );
+        }
+      }
+    } catch {
+      /* a missing seal never stops the file */
     }
 
-    const cleanup = () => {
-      document.body.classList.remove("printing-report");
-      root.innerHTML = "";
+    const cx = centre + 8;
+    doc.setTextColor(15, 23, 42);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.text("Republic of the Philippines", cx, y + 2, { align: "center" });
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10.5);
+    doc.text("Iloilo State University of Fisheries Science and Technology", cx, y + 7, {
+      align: "center",
+    });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.text("San Matias, Dingle, Iloilo", cx, y + 11.5, { align: "center" });
+    doc.setFont("helvetica", "bold");
+    doc.text("COLLEGE OF INFORMATICS AND COMPUTING INNOVATIONS", cx, y + 16, {
+      align: "center",
+    });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      "Website: isufst.edu.ph | Contact No. +639634638274 | Email: cict_dingle@isufst.edu.ph",
+      cx,
+      y + 20.5,
+      { align: "center" },
+    );
+
+    y += 26;
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.6);
+    doc.line(left, y, right, y);
+
+    y += 9;
+    doc.setTextColor(15, 23, 42);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text("SMART GATE ACCESS REPORT", centre, y, { align: "center" });
+
+    y += 5.5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(
+      `${rangeLabel()} · Generated ${new Date().toLocaleString()} · ${collapsedReport.rows.length} arrivals`,
+      centre,
+      y,
+      { align: "center", maxWidth: right - left },
+    );
+
+    y += 6;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(
+      `${report.total} EVENTS  ·  ${report.people} PEOPLE  ·  ${collapsedReport.rows.length} ARRIVALS`,
+      centre,
+      y,
+      { align: "center" },
+    );
+
+    const cols = [
+      { label: "TIME", x: left, w: 30 },
+      { label: "PERSON", x: left + 31, w: 52 },
+      { label: "METHOD", x: left + 84, w: 20 },
+      { label: "STATUS", x: left + 105, w: 22 },
+      { label: "REASON", x: left + 128, w: right - (left + 128) },
+    ];
+
+    const drawHead = () => {
+      y += 8;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7);
+      doc.setTextColor(71, 85, 105);
+      for (const col of cols) doc.text(col.label, col.x, y);
+      doc.setDrawColor(15, 23, 42);
+      doc.setLineWidth(0.4);
+      doc.line(left, y + 1.6, right, y + 1.6);
+      y += 5;
     };
 
-    root.innerHTML = source.innerHTML;
-    document.body.classList.add("printing-report");
-    // afterprint is what browsers fire once the print preview closes; the
-    // try/catch only covers print() being blocked outright.
-    window.addEventListener("afterprint", cleanup, { once: true });
-    try {
-      window.print();
-    } catch {
-      window.removeEventListener("afterprint", cleanup);
-      cleanup();
+    drawHead();
+
+    for (const row of collapsedReport.rows) {
+      const reasonLines = doc.splitTextToSize(displayDecision(row), cols[4].w) as string[];
+      const rowH = Math.max(6.5, reasonLines.length * 3.6 + 3);
+
+      if (y + rowH > pageH - 42) {
+        doc.addPage();
+        y = 16;
+        drawHead();
+      }
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(formatScanTime(row.device_timestamp), cols[0].x, y);
+      doc.setFont("helvetica", "bold");
+      doc.text(row.person_name || "Unknown", cols[1].x, y, { maxWidth: cols[1].w });
+      doc.setFont("helvetica", "normal");
+      doc.text((row.method || "").toUpperCase(), cols[2].x, y);
+      doc.setFont("helvetica", "bold");
+      doc.text(row.success ? "GRANTED" : "DENIED", cols[3].x, y);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(71, 85, 105);
+      doc.text(reasonLines, cols[4].x, y);
+
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.2);
+      doc.line(left, y + rowH - 3, right, y + rowH - 3);
+      y += rowH;
     }
+
+    if (y > pageH - 60) {
+      doc.addPage();
+      y = 16;
+    }
+    y += 22;
+    const half = (right - left) / 2;
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.3);
+    doc.line(left + 8, y, left + half - 8, y);
+    doc.line(right - half + 8, y, right - 8, y);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text("PREPARED BY", left + 8 + (half - 16) / 2, y + 4, { align: "center" });
+    doc.text("NOTED BY", right - half + 8 + (half - 16) / 2, y + 4, { align: "center" });
+
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.2);
+    doc.line(left, pageH - 16, right, pageH - 16);
+    doc.setFontSize(6);
+    doc.setTextColor(148, 163, 184);
+    doc.text(
+      "Smart Gate admin console · Iloilo State University of Fisheries Science and Technology · San Matias, Dingle, Iloilo",
+      centre,
+      pageH - 12,
+      { align: "center", maxWidth: right - left },
+    );
+
+    doc.save(`access-report-${rangeMode}-${new Date().toISOString().slice(0, 10)}.pdf`);
   }
 
   return (
@@ -319,14 +555,16 @@ export default function LogsPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            icon={<FileText className="h-4 w-4" />}
-            onClick={() => setReportOpen(true)}
-            disabled={loading || visibleLogs.length === 0}
-          >
-            Generate report
-          </Button>
+          <span data-assist="logs-report" className="inline-flex rounded-xl">
+            <Button
+              variant="primary"
+              icon={<FileText className="h-4 w-4" />}
+              onClick={() => setReportOpen(true)}
+              disabled={loading || visibleLogs.length === 0}
+            >
+              Generate report
+            </Button>
+          </span>
           <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} onClick={loadLogs}>
             Refresh
           </Button>
@@ -345,28 +583,45 @@ export default function LogsPage() {
           <input
             type="text"
             value={search}
+            data-assist="logs-search"
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, type, method or reason"
             className="form-input pl-9"
           />
         </div>
-        <Segmented
-          value={filter}
-          onValueChange={(next) => setFilter(next as "all" | "granted" | "denied")}
-          items={[
-            { value: "all", label: "All" },
-            { value: "granted", label: "Granted" },
-            { value: "denied", label: "Denied" },
-          ]}
-          ariaLabel="Result filter"
-        />
-        <Select
-          value={dateRange}
-          onChange={setDateRange}
-          options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
-          ariaLabel="Date range"
-          className="lg:w-52"
-        />
+        <div data-assist="logs-range" className="rounded-xl lg:w-52">
+          <Select
+            value={rangeMode}
+            onChange={(next) => setRangeMode(next as RangeMode)}
+            options={RANGES.map((r) => ({ value: r.value, label: r.label }))}
+            ariaLabel="Date range"
+            className="lg:w-52"
+          />
+        </div>
+        {rangeMode === "day" && (
+          <input
+            type="date"
+            value={pickDay}
+            onChange={(e) => setPickDay(e.target.value)}
+            aria-label="Pick a day"
+            className="form-input lg:w-48"
+          />
+        )}
+        {rangeMode === "month" && (
+          <input
+            type="month"
+            value={pickMonth}
+            onChange={(e) => setPickMonth(e.target.value)}
+            aria-label="Pick a month"
+            className="form-input lg:w-48"
+          />
+        )}
+        {(search.trim() || rangeMode === "day" || rangeMode === "month") && (
+          <span className="text-xs font-bold text-surface-500">
+            Report follows: {rangeLabel()}
+            {search.trim() ? ` · \u201c${search.trim()}\u201d` : ""}
+          </span>
+        )}
       </div>
 
       {/* Logs */}
@@ -382,12 +637,11 @@ export default function LogsPage() {
             <p className="text-surface-500 font-medium text-sm max-w-sm">
               There are no access attempts matching your current filters or date range.
             </p>
-            {search || filter !== "all" || dateRange !== "24h" ? (
+            {search || rangeMode !== "24h" ? (
               <button
                 onClick={() => {
                   setSearch("");
-                  setFilter("all");
-                  setDateRange("24h");
+                  setRangeMode("24h");
                 }}
                 className="btn-secondary mt-5 flex items-center gap-2 text-sm"
               >
@@ -446,8 +700,14 @@ export default function LogsPage() {
                       </span>
                     </td>
                     <td className="table-cell">
-                      <span className="text-xs font-bold text-surface-500 uppercase">
-                        {log.direction || "—"}
+                      <span
+                        className={`px-2 py-1 rounded-md text-[11px] font-black uppercase whitespace-nowrap border ${
+                          isTimeOut(log.direction)
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        {directionLabel(log.direction)}
                       </span>
                     </td>
                     <td className="table-cell">
@@ -480,11 +740,67 @@ export default function LogsPage() {
         )}
       </div>
 
+      {/* ─── Time in and time out, one line per person per day ─── */}
+      {!loading && timePairs.length > 0 && (
+        <div className="panel mt-6">
+          <div className="panel-head">
+            <Clock3 className="h-3.5 w-3.5 text-primary-600" />
+            <h2 className="panel-title">Time in and time out</h2>
+            <p className="panel-note">{timePairs.length} people in this period</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="log-table w-full">
+              <thead>
+                <tr className="border-b border-surface-100 bg-surface-50/50">
+                  <th className="table-header">Person</th>
+                  <th className="table-header">Type</th>
+                  <th className="table-header">Time in</th>
+                  <th className="table-header">Time out</th>
+                </tr>
+              </thead>
+              <tbody>
+                {timePairs.map((row) => (
+                  <tr
+                    key={`${row.name}-${row.inAt}-${row.outAt}`}
+                    className="border-b border-surface-50 hover:bg-surface-50 transition-colors"
+                  >
+                    <td className="table-cell">
+                      <span className="person-name">{personName(row.name)}</span>
+                    </td>
+                    <td className="table-cell text-surface-500 font-medium text-xs">
+                      {row.type || "—"}
+                    </td>
+                    <td className="table-cell whitespace-nowrap">
+                      {row.inAt ? (
+                        <span className="text-surface-900 font-bold text-xs">
+                          {formatScanTime(row.inAt)}
+                        </span>
+                      ) : (
+                        <span className="text-surface-400 font-medium text-xs">No time in</span>
+                      )}
+                    </td>
+                    <td className="table-cell whitespace-nowrap">
+                      {row.outAt ? (
+                        <span className="text-surface-900 font-bold text-xs">
+                          {formatScanTime(row.outAt)}
+                        </span>
+                      ) : (
+                        <span className="text-surface-400 font-medium text-xs">Still inside</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* ─── Printable report modal ─── */}
       {reportOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-surface-900/40 backdrop-blur-sm no-print"
+            className="absolute inset-0 bg-surface-900/40 no-print"
             onClick={() => setReportOpen(false)}
           />
           <div className="relative w-full max-w-3xl max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col">
@@ -508,7 +824,14 @@ export default function LogsPage() {
                   contact block beside it, then the report title. */}
               <div className="flex items-center gap-4 border-b-2 border-surface-900 pb-3 mb-4 report-letterhead">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/isufst-logo.png" alt="ISUFST seal" className="report-seal shrink-0" />
+                <img
+                  src="/isufst-logo.png"
+                  alt="ISUFST seal"
+                  width={72}
+                  height={72}
+                  decoding="sync"
+                  className="report-seal shrink-0"
+                />
                 <div className="flex-1 text-center leading-tight">
                   <p className="report-republic">Republic of the Philippines</p>
                   <p className="report-university">
@@ -527,7 +850,7 @@ export default function LogsPage() {
                 Smart Gate Access Report
               </h1>
               <p className="text-center text-xs text-surface-600 font-medium mt-1 mb-5">
-                {dateRangeLabel} · Status: {filter === "all" ? "All" : filter}
+                {rangeLabel()}
                 {search.trim() ? ` · Search: "${search.trim()}"` : ""} · Generated{" "}
                 {new Date().toLocaleString()} · {collapsedReport.rows.length} arrival
                 {collapsedReport.rows.length === 1 ? "" : "s"}
@@ -536,48 +859,20 @@ export default function LogsPage() {
                   : ""}
               </p>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                {[
-                  { label: "Total events", value: report.total },
-                  { label: "Granted", value: report.granted },
-                  { label: "Denied", value: report.denied },
-                  { label: "Grant rate", value: `${report.rate}%` },
-                ].map((s) => (
-                  <div
-                    key={s.label}
-                    className="border border-surface-200 rounded-xl p-4 text-center"
-                  >
-                    <p className="text-2xl font-black text-surface-900">{s.value}</p>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-surface-500 mt-1">
-                      {s.label}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 text-sm">
-                <div className="border border-surface-200 rounded-xl p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-surface-500 mb-2">
-                    By method
-                  </p>
-                  {Object.entries(report.byMethod).map(([m, c]) => (
-                    <p key={m} className="flex justify-between font-medium text-surface-700">
-                      <span className="uppercase font-mono text-xs">{m}</span>
-                      <span className="font-bold">{c}</span>
-                    </p>
-                  ))}
-                </div>
-                <div className="border border-surface-200 rounded-xl p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-surface-500 mb-2">
-                    By person type
-                  </p>
-                  {Object.entries(report.byType).map(([t, c]) => (
-                    <p key={t} className="flex justify-between font-medium text-surface-700">
-                      <span>{t}</span>
-                      <span className="font-bold">{c}</span>
-                    </p>
-                  ))}
-                </div>
+              {/* One summary line, the way a paper report has it: no cards,
+                  no boxes. The table below is the document. */}
+              <div className="report-summary">
+                <span>
+                  <b>{report.total}</b> events
+                </span>
+                <span className="report-summary-dot" aria-hidden />
+                <span>
+                  <b>{report.people}</b> people
+                </span>
+                <span className="report-summary-dot" aria-hidden />
+                <span>
+                  <b>{collapsedReport.rows.length}</b> arrivals
+                </span>
               </div>
 
               <table className="w-full text-sm report-table">
@@ -604,6 +899,23 @@ export default function LogsPage() {
                   ))}
                 </tbody>
               </table>
+
+              {/* A report on paper is signed. Two ruled lines, no boxes. */}
+              <div className="report-sign">
+                <div>
+                  <span className="report-sign-line" />
+                  <p className="report-sign-role">Prepared by</p>
+                </div>
+                <div>
+                  <span className="report-sign-line" />
+                  <p className="report-sign-role">Noted by</p>
+                </div>
+              </div>
+
+              <p className="report-foot">
+                Smart Gate admin console · Iloilo State University of Fisheries Science and
+                Technology · San Matias, Dingle, Iloilo
+              </p>
             </div>
 
             <div className="p-6 border-t border-surface-100 flex flex-col sm:flex-row justify-end gap-2 no-print">
@@ -621,22 +933,16 @@ export default function LogsPage() {
                 Download CSV
               </button>
               <button
-                onClick={printReport}
+                onClick={() => void downloadPdf()}
                 className="px-5 py-2.5 bg-primary-600 hover:bg-primary-500 text-white rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer"
               >
-                <Printer className="w-4 h-4" />
-                Print Report
+                <FileDown className="w-4 h-4" />
+                Download PDF
               </button>
             </div>
           </div>
         </div>
       )}
-
-      {/* The print target must be a direct child of <body> so the print rules
-          can hide the whole app with one selector. Invisible on screen. */}
-      {reportOpen &&
-        typeof document !== "undefined" &&
-        createPortal(<div id="print-root" />, document.body)}
     </div>
   );
 }

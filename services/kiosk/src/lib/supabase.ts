@@ -30,6 +30,7 @@ import {
   type StoredStudent,
   type StoredLog,
 } from "./db";
+import { guestPassCode } from "./qr";
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -245,7 +246,10 @@ export async function downloadStudents(): Promise<number> {
     ...(guestData ?? []).map((g) =>
       toStored({
         ...g,
-        student_id: "",
+        // The guest pass QR carries this code, so the gate can read a guest
+        // whose face is not clear. A guest ID is never a student ID: the
+        // `GST-` prefix keeps the two apart.
+        student_id: guestPassCode(g.id),
         department: "Guest",
         uniform_type: "guest",
       }),

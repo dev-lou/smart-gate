@@ -5,6 +5,18 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Smart Gate — Guard Station",
   description: "Student enrollment & registration for the Smart Gate system",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ??
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3001"),
+  ),
+  icons: {
+    icon: [{ url: "/logo-icon.svg", type: "image/svg+xml" }],
+  },
+  openGraph: {
+    title: "Smart Gate — Guard Station",
+    description: "Student enrollment & registration for the Smart Gate system",
+    images: [{ url: "/isufst-logo-transparent.png", width: 601, height: 418, alt: "ISUFST" }],
+  },
 };
 
 export const viewport: Viewport = {

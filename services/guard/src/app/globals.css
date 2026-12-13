@@ -443,13 +443,14 @@
 
 .rail-logo {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 52px;
+  height: 30px;
   flex: none;
   place-items: center;
-  border-radius: 9px;
-  background: #fff;
-  padding: 3px;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  opacity: 0.96;
 }
 
 .rail-wordmark {
@@ -2119,8 +2120,150 @@ table tbody tr:nth-child(8) {
   .stat-card .stat-value,
   .panel,
   .panel .panel-head,
-  .guest-row,
-  table tbody tr {
+      .guest-row,
+    .guest-card,
+    table tbody tr {
     animation: none !important;
   }
+}
+
+/* ─── Guest directory: list / grid switch and pass cards ──── */
+
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #e3eaf5;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5b6b82;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.view-switch button:hover {
+  background: #f4f8ff;
+  color: #0b2a5b;
+}
+
+.view-switch button.is-on {
+  background: #0b2a5b;
+  color: #fff;
+}
+
+.guest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 14px;
+  padding: 16px;
+}
+
+.guest-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e3eaf5;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.04);
+  animation: guest-card-in 0.5s cubic-bezier(0.2, 0.9, 0.24, 1) both;
+}
+
+.guest-card:hover {
+  border-color: #cfdcef;
+  box-shadow: 0 10px 24px -18px rgba(11, 42, 91, 0.55);
+}
+
+@keyframes guest-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.guest-card-media {
+  position: relative;
+}
+
+.guest-card-photo {
+  display: block;
+  width: 100%;
+  height: 134px;
+  object-fit: cover;
+  background: #eef3fb;
+  border-bottom: 1px solid #e3eaf5;
+}
+
+.guest-card-photo.is-empty {
+  display: grid;
+  place-items: center;
+  color: #93a3b8;
+}
+
+.guest-card-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #fff;
+  border-radius: 999px;
+  box-shadow: 0 4px 10px -6px rgba(11, 42, 91, 0.5);
+}
+
+.guest-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px 10px;
+}
+
+.guest-card-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f1b2d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guest-card-meta {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guest-card-actions {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid #f1f5fb;
+}
+
+.guest-card-actions .icon-btn {
+  width: 100%;
+  height: 30px;
+  justify-content: center;
 }
