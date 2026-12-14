@@ -3102,3 +3102,241 @@
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "cv11" 1;
 }
+
+/* ── Tablet: 1024px and below ────────────────────────────────────────
+   A desk tablet is narrower than the wall screen, so the record takes a
+   little more of the width and the type steps down. The desktop view above
+   1024px does not change. */
+@media (max-width: 1024px) {
+  .qk-split .qk-reader {
+    left: 48%;
+    padding-top: clamp(86px, 13vh, 112px);
+    gap: clamp(14px, 3vh, 26px);
+  }
+
+  /* The open state carries its own padding, so it is named here as well. */
+  .qk-split .qk-sheet,
+  .qk-split .qk-sheet.is-open,
+  .qk-split .qk-sheet.is-pair {
+    width: 62%;
+    /* The card sits in the middle of the height, not under the header. */
+    align-items: center;
+    padding: clamp(96px, 13vh, 130px) clamp(12px, 2vw, 24px) clamp(56px, 8vh, 84px);
+  }
+
+  .qk-split .qk-school {
+    font-size: clamp(14px, 2.3vh, 21px);
+  }
+
+  .qk-split .qk-clock {
+    font-size: clamp(17px, 2.7vh, 25px);
+  }
+
+  .qk-split .qk-topbar .qk-logo {
+    height: clamp(34px, 6.8vh, 52px);
+  }
+
+  /* The tap prompt would show through the clear panel, so it waits behind
+     the record here. The scanner square stays on the right. */
+  .qk-root.has-record .qk-reader {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s ease;
+  }
+
+  /* The card takes the height of its own words on a narrow screen. The
+     desktop card spreads its rows to the height of the photo; that makes a
+     tall, thin face here, so the rows and the photo size to content. */
+  .qk-split .qk-cards {
+    align-content: start;
+  }
+
+  .qk-split .qk-person {
+    align-items: flex-start;
+  }
+
+  .qk-split .qk-person-body {
+    justify-content: flex-start;
+    gap: clamp(6px, 1.2vh, 12px);
+  }
+
+  .qk-split .qk-person-info {
+    grid-auto-rows: auto;
+  }
+
+  .qk-split .qk-person-photo {
+    width: 30%;
+    align-self: flex-start;
+  }
+
+  .qk-split .qk-person-row > strong {
+    font-size: clamp(15px, 2.3vh, 22px);
+  }
+
+  /* A value stays on its line, so a section or an ID never splits in two. */
+  .qk-split .qk-person-row:not(.is-name) > strong {
+    white-space: nowrap;
+  }
+
+  .qk-split .qk-person-row.is-name > strong {
+    font-size: clamp(20px, 3.2vh, 30px);
+  }
+
+  .qk-split .qk-person-stamp-time {
+    font-size: clamp(14px, 2.2vh, 20px);
+  }
+
+  .qk-split .qk-motto-track > span {
+    font-size: clamp(10px, 1.6vh, 14px);
+  }
+}
+
+/* ── Phone: 640px and below ────────────────────────────────────────
+   One column. The scanner holds the screen at rest, and the record covers
+   it when a code is read, so nothing is squeezed into a narrow half. */
+@media (max-width: 640px) {
+  .qk-split .qk-brand {
+    gap: 8px;
+  }
+
+  .qk-split .qk-topbar {
+    padding-top: 10px;
+    padding-bottom: 6px;
+  }
+
+  /* The full name needs two lines at this width, so it is allowed to take
+     them instead of running off the edge. */
+  .qk-split .qk-school {
+    font-size: 12px;
+    line-height: 1.25;
+    letter-spacing: 0.005em;
+  }
+
+  .qk-split .qk-clock {
+    font-size: 16px;
+  }
+
+  .qk-split .qk-topbar .qk-logo {
+    height: 30px;
+  }
+
+  .qk-split .qk-status {
+    flex: none;
+  }
+
+  /* The prompt and the square take the whole width. */
+  .qk-split .qk-reader {
+    left: 0;
+    gap: 14px;
+    padding: 92px 14px 66px;
+  }
+
+  .qk-split .qk-stage .qk-frame {
+    width: min(70vw, 42vh);
+  }
+
+  /* The record covers the screen, one column, photo beside the facts. */
+  .qk-split .qk-sheet,
+  .qk-split .qk-sheet.is-open,
+  .qk-split .qk-sheet.is-pair {
+    width: 100%;
+    padding: 86px 10px 54px;
+  }
+
+  /* The record covers the screen here, so the tap prompt would show through
+     the clear panel. It waits behind the record instead. */
+  .qk-root.has-record .qk-reader {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s ease;
+  }
+
+  /* A narrow screen keeps the photo at its own shape, not the height of the
+     facts column. */
+  .qk-split .qk-person-photo {
+    align-self: flex-start;
+  }
+
+  /* The tap words shrink to the width of the screen. */
+  .qk-split .qk-start-title {
+    font-size: clamp(26px, 9vw, 40px);
+  }
+
+  .qk-split .qk-start-overline {
+    font-size: 8px;
+  }
+
+  .qk-split .qk-start-sub {
+    font-size: 9px;
+    letter-spacing: 0.18em;
+  }
+
+  .qk-split .qk-person {
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 16px;
+  }
+
+  .qk-split .qk-person-photo {
+    width: 31%;
+    max-width: none;
+    border-width: 3px;
+    border-radius: 10px;
+    box-shadow: 0 10px 24px rgba(6, 20, 44, 0.2);
+  }
+
+  .qk-split .qk-person-info {
+    gap: 2px;
+  }
+
+  .qk-split .qk-person-row {
+    gap: 8px;
+    padding-bottom: 5px;
+  }
+
+  .qk-split .qk-person-row > span {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+
+  .qk-split .qk-person-row > strong {
+    font-size: clamp(15px, 4.6vw, 21px);
+  }
+
+  .qk-split .qk-person-row.is-name > strong {
+    font-size: clamp(17px, 5.6vw, 25px);
+  }
+
+  .qk-split .qk-person-foot {
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .qk-split .qk-person-verdict {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    padding: 5px 12px;
+  }
+
+  .qk-split .qk-person-stamp-label {
+    font-size: 9px;
+  }
+
+  .qk-split .qk-person-stamp-time {
+    font-size: 14px;
+  }
+
+  .qk-split .qk-person-note {
+    font-size: 11px;
+  }
+
+  .qk-split .qk-motto {
+    bottom: 8px;
+  }
+
+  .qk-split .qk-motto-track > span {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    padding-right: 44px;
+  }
+}
