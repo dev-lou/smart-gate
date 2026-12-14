@@ -1428,6 +1428,62 @@
   color: #6b5220;
 }
 
+/* Camera device: the name in use today, and one button to step to the next
+   camera, which is how a laptop or a PC with two cameras is tested. */
+.qk-camera-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.qk-camera-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(10px, 1.25vh, 12px);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Camera side: two small buttons, so a phone can use its front camera. */
+.qk-camera-switch {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.qk-camera-switch button {
+  padding: clamp(5px, 0.9vh, 8px) clamp(9px, 1.1vw, 13px);
+  border: 1px solid rgba(11, 42, 91, 0.22);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9.5px, 1.15vh, 11px);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.qk-camera-switch button[data-on="true"] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+
+/* How many cameras the browser offers, so a single-camera tablet says so. */
+.qk-camera-count {
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.1vh, 10.5px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .qk-actions {
   display: grid;
   gap: 10px;
@@ -2250,5 +2306,68 @@
   .qk-start-title em,
   .qk-scan-title em {
     animation: none !important;
+  }
+}
+
+/* ── Upright only ───────────────────────────────────────────────────── */
+/* The terminal is built for a portrait hold. A browser that will not turn
+   the screen gets this cover until the device stands upright. It is off on a
+   desktop, so the demo on a laptop keeps its landscape window. */
+.qk-rotate {
+  display: none;
+}
+
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) {
+  .qk-rotate {
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 18px;
+    padding: 32px;
+    text-align: center;
+    background: #041020;
+    color: #e2ecff;
+  }
+
+  .qk-rotate svg {
+    width: clamp(64px, 14vmin, 96px);
+    height: clamp(64px, 14vmin, 96px);
+    stroke: #e9d3a0;
+    animation: qk-tilt 2.6s ease-in-out infinite;
+  }
+
+  .qk-rotate p {
+    margin: 0;
+    font-family: "Source Serif 4", Georgia, serif;
+    font-size: clamp(22px, 4.2vmin, 34px);
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .qk-rotate span {
+    font-family: "JetBrains Mono", monospace;
+    font-size: clamp(10px, 1.6vmin, 12px);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(206, 222, 250, 0.8);
+  }
+}
+
+@keyframes qk-tilt {
+  0%,
+  100% {
+    transform: rotate(-90deg);
+  }
+  50% {
+    transform: rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qk-rotate svg {
+    animation: none;
   }
 }

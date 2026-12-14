@@ -4,7 +4,7 @@
   "description": "Exit gate terminal that writes a time out for every QR or face read",
   "start_url": "/",
   "display": "fullscreen",
-  "orientation": "landscape",
+  "orientation": "portrait",
   "background_color": "#020617",
   "theme_color": "#1d4ed8",
   "icons": [

@@ -4,7 +4,7 @@
   "description": "AI-powered gate access control with face recognition & uniform detection",
   "start_url": "/",
   "display": "fullscreen",
-  "orientation": "landscape",
+  "orientation": "portrait",
   "background_color": "#020617",
   "theme_color": "#1d4ed8",
   "icons": [

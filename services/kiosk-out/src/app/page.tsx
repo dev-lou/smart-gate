@@ -54,8 +54,18 @@ const WAIT_NOTICE_MS = 3_000;
 /** Camera read interval — about 12 tries a second. */
 const SCAN_INTERVAL_MS = 80;
 
-/** Side of the square ZXing reads, in pixels. */
-const ZXING_SIZE = 900;
+/**
+ * Side of the square ZXing reads, in pixels. The guide box fills about two
+ * thirds of the frame, so 640 keeps the modules sharp and halves the work of
+ * a 900 pixel square. A smaller square means the code is read sooner.
+ */
+const ZXING_SIZE = 640;
+
+/** Which phone camera the terminal uses. The tablet keeps the choice. */
+type CameraSide = "environment" | "user";
+const CAMERA_SIDE_KEY = "smart-gate-camera-side";
+/** The camera picked by name, for a laptop or a PC with two cameras. */
+const CAMERA_ID_KEY = "smart-gate-camera-id";
 
 /**
  * A code that the camera has not seen for this long counts as a new scan.
@@ -122,10 +132,35 @@ function timeLabel(at: number): string {
     .join("");
 }
 
+/**
+ * Keep the terminal upright. A phone honours this in an installed app or in
+ * full screen; a browser that refuses keeps its own rotation, and the
+ * "turn the device upright" cover shows instead.
+ */
+function lockPortrait(): void {
+  try {
+    // The lock is not in every browser or in the TypeScript types, so it is
+    // asked for softly: a browser without it only rejects the promise.
+    const orientation = screen.orientation as unknown as {
+      lock?: (value: string) => Promise<void>;
+    };
+    const request = orientation.lock?.("portrait");
+    if (request) void request.catch(() => {});
+  } catch {
+    // No orientation lock on this browser. The cover handles it.
+  }
+}
+
 export default function QrTerminalPage() {
   const [started, setStarted] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  /** The back camera by default; the operator can pick the front one. */
+  const [cameraSide, setCameraSide] = useState<CameraSide>("environment");
+  /** Cameras the browser can see. The list arrives after the camera opens. */
+  const [cameras, setCameras] = useState<{ id: string; label: string }[]>([]);
+  /** The camera chosen by name. Empty means "use the side". */
+  const [cameraId, setCameraId] = useState("");
   const [records, setRecords] = useState<ScanRecord[]>([]);
   /** A third student scanned while two cards were still up. */
   const [waitNotice, setWaitNotice] = useState(false);
@@ -156,6 +191,8 @@ export default function QrTerminalPage() {
   }>({ at: null, students: 0, logs: 0, error: null });
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  /** The camera on screen, kept here so a switch leaves it running. */
+  const activeStreamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const faceCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const faceBusyRef = useRef(false);
@@ -173,6 +210,11 @@ export default function QrTerminalPage() {
   const otherCodeRef = useRef<string | null>(null);
   /** Cards on screen, newest last. A ref so a scan reads the count at once. */
   const recordsRef = useRef<ScanRecord[]>([]);
+  /**
+   * When each person last got a card. One person is one card: a second read
+   * inside the five second hold shows nothing.
+   */
+  const lastShownRef = useRef<Map<string, number>>(new Map());
   /** One clear timer per card, so each card frees its own slot. */
   const holdTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -240,30 +282,146 @@ export default function QrTerminalPage() {
     };
   }, []);
 
+  // ── Camera side ───────────────────────────────────────────
+  // Read the saved side before the camera starts, so the tablet opens the
+  // same camera after a reload.
+  useEffect(() => {
+    const savedSide = window.localStorage.getItem(CAMERA_SIDE_KEY);
+    if (savedSide === "environment" || savedSide === "user") setCameraSide(savedSide);
+    setCameraId(window.localStorage.getItem(CAMERA_ID_KEY) ?? "");
+  }, []);
+
+  /** Flip between the back and the front camera and remember the choice. */
+  const pickCameraSide = useCallback((side: CameraSide) => {
+    window.localStorage.setItem(CAMERA_SIDE_KEY, side);
+    window.localStorage.removeItem(CAMERA_ID_KEY);
+    setCameraId("");
+    setCameraSide(side);
+  }, []);
+
+  /** Read the camera list. Labels show only after the camera is allowed. */
+  const listCameras = useCallback(async () => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setCameras(
+        devices
+          .filter((device) => device.kind === "videoinput")
+          .map((device, index) => ({
+            id: device.deviceId,
+            label: device.label || `Camera ${index + 1}`,
+          })),
+      );
+    } catch {
+      // A browser without a camera list keeps the Back / Front buttons only.
+    }
+  }, []);
+
+  /** Pick one camera by name, or go back to the browser's choice. */
+  const pickCamera = useCallback((id: string) => {
+    if (id) window.localStorage.setItem(CAMERA_ID_KEY, id);
+    else window.localStorage.removeItem(CAMERA_ID_KEY);
+    setCameraId(id);
+  }, []);
+
+  /**
+   * Step to the next camera. The list is read at press time, because a camera
+   * can be plugged in after the kiosk starts. A browser that hides the camera
+   * ids gets the front/back switch instead, and the panel says which one ran.
+   */
+  const switchCameraDevice = useCallback(async () => {
+    let list: MediaDeviceInfo[] = [];
+    try {
+      list = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (device) => device.kind === "videoinput",
+      );
+      setCameras(
+        list.map((device, index) => ({
+          id: device.deviceId,
+          label: device.label || `Camera ${index + 1}`,
+        })),
+      );
+    } catch {
+      // No list at all: the side switch below still runs.
+    }
+
+    const usable = list.filter((device) => device.deviceId);
+    console.info("[Camera] switch pressed", {
+      seen: list.length,
+      usable: usable.length,
+      now: cameraId || cameraSide,
+    });
+
+    if (usable.length >= 2) {
+      // Start from the camera on screen now, so one press changes the picture.
+      const liveDevice = (() => {
+        const stream = videoRef.current?.srcObject;
+        return stream instanceof MediaStream
+          ? (stream.getVideoTracks()[0]?.getSettings().deviceId ?? "")
+          : "";
+      })();
+      const current = cameraId || liveDevice;
+      const index = usable.findIndex((device) => device.deviceId === current);
+      const next = usable[(index + 1) % usable.length];
+      window.localStorage.setItem(CAMERA_ID_KEY, next.deviceId);
+      setCameraId(next.deviceId);
+      return;
+    }
+
+    // One camera, or no names to pick from: ask for the other side.
+    const nextSide: CameraSide = cameraSide === "environment" ? "user" : "environment";
+    window.localStorage.setItem(CAMERA_SIDE_KEY, nextSide);
+    window.localStorage.removeItem(CAMERA_ID_KEY);
+    setCameraId("");
+    setCameraSide(nextSide);
+  }, [cameraId, cameraSide]);
+
   // ── Camera ────────────────────────────────────────────────
+  // The side and the camera name are dependencies: a new one reopens the
+  // camera. The old camera stays open until the new one shows a frame,
+  // because a camera that is stopped and asked for again at once answers
+  // "busy" and the kiosk would stay on the old picture.
   useEffect(() => {
     if (!started) return;
-    let stream: MediaStream | null = null;
     let cancelled = false;
+    setCameraError(null);
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-            frameRate: { ideal: 30 },
-          },
-          audio: false,
-        });
+        const wanted: MediaTrackConstraints = {
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 30 },
+        };
+        if (cameraId) wanted.deviceId = { exact: cameraId };
+        else wanted.facingMode = { ideal: cameraSide };
+
+        // A camera that was just closed can stay busy for a moment.
+        const openCamera = async (): Promise<MediaStream> => {
+          try {
+            return await navigator.mediaDevices.getUserMedia({ video: wanted, audio: false });
+          } catch (err) {
+            const name = err instanceof Error ? err.name : "";
+            if (name !== "NotReadableError" && name !== "AbortError") throw err;
+            await new Promise((resolve) => setTimeout(resolve, 450));
+            return navigator.mediaDevices.getUserMedia({ video: wanted, audio: false });
+          }
+        };
+
+        const stream = await openCamera();
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         const video = videoRef.current;
-        if (!video) return;
+        if (!video) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        const previous = video.srcObject instanceof MediaStream ? video.srcObject : null;
         video.srcObject = stream;
+        activeStreamRef.current = stream;
         await video.play().catch(() => {});
+        // The old camera goes off only now, so the new one already runs.
+        previous?.getTracks().forEach((t) => t.stop());
         // Auto focus and auto exposure. A held-up ID moves closer and further
         // every second, and a fixed focus leaves the code soft. A browser that
         // does not know these modes ignores them.
@@ -278,20 +436,44 @@ export default function QrTerminalPage() {
           })
           .catch(() => {});
         setCameraOn(true);
+        // The list is read after the first frame, because a browser hides the
+        // camera names until the camera is allowed.
+        void listCameras();
       } catch (err) {
+        const name = err instanceof Error ? err.name : "";
+        // Only a camera that is really gone clears the saved name. A busy one
+        // keeps it, so the next press of Switch goes to the same camera.
+        const gone = name === "OverconstrainedError" || name === "NotFoundError";
+        if (cameraId && gone) {
+          window.localStorage.removeItem(CAMERA_ID_KEY);
+          setCameraId("");
+        }
         setCameraOn(false);
         setCameraError(
-          err instanceof Error && err.name === "NotAllowedError"
+          name === "NotAllowedError"
             ? "Camera is blocked. Allow the camera, then reload."
-            : "No camera found. Check the camera cable.",
+            : name === "NotReadableError"
+              ? "Camera is busy. Close the app that uses it, then press Switch."
+              : cameraId
+                ? "That camera did not open. Press Switch for the next one."
+                : "No camera found. Check the camera cable.",
         );
       }
     })();
+    // The old stream is stopped by the next run, once the new one plays.
     return () => {
       cancelled = true;
-      stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [started]);
+  }, [started, cameraSide, cameraId, listCameras]);
+
+  // The camera goes off when the terminal closes.
+  useEffect(
+    () => () => {
+      activeStreamRef.current?.getTracks().forEach((t) => t.stop());
+      activeStreamRef.current = null;
+    },
+    [],
+  );
 
   // ── Health ping ───────────────────────────────────────────
   // The admin Kiosk Health page reads this row. The kiosk drives no barrier,
@@ -432,6 +614,18 @@ export default function QrTerminalPage() {
       }
 
       const now = Date.now();
+
+      // One person, one card. A card that is still up for this person is not
+      // drawn a second time, and the same person cannot fill both slots. The
+      // hold counts from the moment the card appeared, so the next card for
+      // this person is only possible after it has cleared.
+      const personKey = person?.id ?? scannedId;
+      const samePerson = (item: ScanRecord) =>
+        (item.person?.id ?? item.scannedId) === personKey;
+      if (recordsRef.current.some(samePerson)) return;
+      if (now - (lastShownRef.current.get(personKey) ?? 0) < CARD_HOLD_MS) return;
+      lastShownRef.current.set(personKey, now);
+
       const decision = decideQrAccess({
         found: !!person,
         isActive: person?.is_active ?? false,
@@ -717,7 +911,7 @@ export default function QrTerminalPage() {
 
       busy = true;
       try {
-        const width = 900;
+        const width = 720;
         const height = Math.round((video.videoHeight / video.videoWidth) * width);
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
@@ -933,6 +1127,8 @@ export default function QrTerminalPage() {
   const openPanel = () => {
     setPanelOpen(true);
     void refreshStats();
+    // A camera plugged in after the start shows up here.
+    void listCameras();
   };
 
   const openQueue = () => {
@@ -942,6 +1138,7 @@ export default function QrTerminalPage() {
 
   const start = () => {
     unlockAudio();
+    lockPortrait();
     setStarted(true);
   };
 
@@ -1190,6 +1387,54 @@ export default function QrTerminalPage() {
                 <dd data-ok={cameraOn}>{cameraOn ? "Live" : (cameraError ?? "Not started")}</dd>
               </div>
               <div>
+                <dt>Camera side</dt>
+                <dd>
+                  <span className="qk-camera-switch">
+                    <button
+                      type="button"
+                      onClick={() => pickCameraSide("environment")}
+                      data-on={cameraSide === "environment"}
+                      aria-pressed={cameraSide === "environment"}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pickCameraSide("user")}
+                      data-on={cameraSide === "user"}
+                      aria-pressed={cameraSide === "user"}
+                    >
+                      Front
+                    </button>
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>Camera device</dt>
+                <dd>
+                  <span className="qk-camera-pick">
+                    <select
+                      className="qk-camera-select"
+                      value={cameraId}
+                      onChange={(event) => pickCamera(event.target.value)}
+                      aria-label="Camera"
+                    >
+                      <option value="">Automatic</option>
+                      {cameras.map((camera) => (
+                        <option key={camera.id} value={camera.id}>
+                          {camera.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="qk-camera-switch">
+                      <button type="button" onClick={() => void switchCameraDevice()}>
+                        Switch
+                      </button>
+                    </span>
+                  </span>
+                </dd>
+              </div>
+              <div>
                 <dt>Face engine</dt>
                 <dd data-ok={faceReady}>{faceNote || (faceReady ? "Ready" : "Loading…")}</dd>
               </div>
@@ -1315,6 +1560,18 @@ export default function QrTerminalPage() {
           </div>
         </div>
       )}
+
+      {/* A phone or tablet that stays sideways gets this cover. The terminal
+          is built for the upright hold, and the browser cannot turn a phone
+          that does not allow the lock. */}
+      <div className="qk-rotate" role="presentation">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+          <rect x="15" y="5" width="18" height="38" rx="3" />
+          <path d="M21 39h6" />
+        </svg>
+        <p>Turn the device upright</p>
+        <span>The terminal uses portrait only.</span>
+      </div>
 
       {!started && (
         <button type="button" className="qk-start" onClick={start}>
