@@ -1121,7 +1121,7 @@ export default function QrTerminalPage() {
                   <div className="qk-person-info">
                     <div className="qk-person-row is-name">
                     <span>Name</span>
-                    <strong>{entry.person?.name ?? "ID not recognised"}</strong>
+                    <strong>{entry.person?.name ?? "ID not recognized"}</strong>
                   </div>
 
                   <div className="qk-person-row">

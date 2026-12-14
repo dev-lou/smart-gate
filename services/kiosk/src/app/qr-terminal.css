@@ -2424,22 +2424,30 @@
   z-index: 6;
   background: none;
   border-bottom: 0;
+  padding-left: clamp(12px, 1.5vw, 26px);
+  padding-right: clamp(12px, 1.5vw, 26px);
 }
 
 /* On the pale sky the words are navy, not white. */
 .qk-split .qk-school {
   font-family: "Urbanist", "Inter", system-ui, sans-serif;
   font-weight: 800;
-  font-size: clamp(17px, 2.6vh, 26px);
-  letter-spacing: 0.015em;
+  /* Inter is a little wider than the face it replaced, so the name drops a
+     step to stay on one line. */
+  font-size: clamp(16px, 2.8vh, 30px);
+  letter-spacing: 0.01em;
   color: var(--navy);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
 }
 
 .qk-split .qk-clock {
-  font-size: clamp(19px, 2.9vh, 31px);
+  font-size: clamp(22px, 3.4vh, 36px);
+  /* A semibold, evenly spaced figure: the thin face read as fragile on the
+     pale sky. Digits hold one width, so the time does not shift each minute. */
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--navy);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
 }
 
 /* ── Motto strip ──────────────────────────────────────────────────────
@@ -2500,7 +2508,7 @@
 }
 
 .qk-split .qk-topbar .qk-logo {
-  height: clamp(38px, 7.4vh, 62px);
+  height: clamp(44px, 8.6vh, 72px);
   width: auto;
   opacity: 1;
 }
@@ -2559,7 +2567,7 @@
   /* No panel of its own: the blue field runs behind the record too. */
   background: none;
   border-right: 0;
-  padding: clamp(180px, 26vh, 240px) clamp(16px, 2.2vw, 36px) clamp(64px, 8.6vh, 94px);
+  padding: clamp(180px, 26vh, 240px) clamp(12px, 1.5vw, 28px) clamp(64px, 8.6vh, 94px);
   overflow-y: auto;
   /* Closed, the panel waits off the left edge, so the scanner has the whole
      screen. It slides in when a record arrives. */
@@ -2607,10 +2615,34 @@
   display: flex;
   flex-direction: row;
   align-items: stretch;
-  gap: clamp(14px, 2vw, 28px);
+  gap: clamp(12px, 1.5vw, 22px);
   width: 100%;
   text-align: left;
-  animation: qk-id-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* A pale panel behind the record, so the photo and the words stand clear.
+     It is see-through, so the campus photo still reads behind them. */
+  padding: clamp(12px, 1.8vh, 22px) clamp(12px, 1.5vw, 24px);
+  border: 0;
+  border-radius: clamp(14px, 2.2vh, 24px);
+  /* Almost clear: the panel is read from its shadow, not from a white fill,
+     so the campus photo stays visible behind the record. */
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 26px 60px rgba(6, 20, 44, 0.28),
+    0 4px 14px rgba(6, 20, 44, 0.16);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.04);
+  backdrop-filter: blur(1.5px) saturate(1.04);
+  /* The record slides in from the left edge. No fade and no scale, so the
+     box glides across the screen instead of popping up in place. */
+  animation: qk-person-slide 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes qk-person-slide {
+  from {
+    transform: translateX(-104%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
 /* The facts column: it runs the full height of the photo, one row after the
@@ -2628,7 +2660,7 @@
 /* A tall rectangle, not a circle, as drawn on the board. */
 .qk-split .qk-person-photo {
   flex: 0 0 auto;
-  width: 38%;
+  width: 35%;
   max-width: 320px;
   aspect-ratio: 5 / 7;
   overflow: hidden;
@@ -2683,8 +2715,7 @@
   font-size: clamp(12px, 1.8vh, 16px);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(11, 42, 91, 0.8);
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+  color: var(--navy);
 }
 
 .qk-split .qk-person-row > strong {
@@ -2697,8 +2728,7 @@
   letter-spacing: 0.01em;
   text-transform: uppercase;
   color: var(--navy);
-  /* A pale halo keeps the letters clear where the photo is busy. */
-  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.9);
+  /* The panel behind it is pale, so the letters need no halo. */
   overflow-wrap: anywhere;
 }
 
@@ -2735,7 +2765,7 @@
   font-size: clamp(11px, 1.5vh, 14px);
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: rgba(11, 42, 91, 0.6);
+  color: rgba(11, 42, 91, 0.72);
 }
 
 .qk-split .qk-person-stamp-time {
@@ -3042,6 +3072,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .qk-split .qk-cards > .qk-card,
+  .qk-split .qk-person,
   .qk-split .qk-info-logo,
   .qk-split .qk-info-logo img,
   .qk-split .qk-stage .qk-frame {
@@ -3057,4 +3088,17 @@
   .qk-split .qk-motto-track {
     animation: none;
   }
+}
+
+/* ── One typeface across the gate screen ─────────────────────────────
+   The screen mixed three faces: Urbanist for the words, JetBrains Mono for
+   the small labels, Source Serif 4 for the time. Inter replaces all three,
+   so the header and the record read as one modern, neutral face. The small
+   labels keep their wide letter spacing, so they still sit apart from the
+   values; only the letterforms change. */
+.qk-root.qk-split,
+.qk-root.qk-split * {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv11" 1;
 }
