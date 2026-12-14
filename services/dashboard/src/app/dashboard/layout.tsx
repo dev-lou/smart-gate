@@ -10,6 +10,7 @@ import Assistant from "@/components/Assistant";
 import {
   LayoutDashboard,
   Users,
+  GraduationCap,
   ClipboardList,
   Activity,
   Settings,
@@ -30,6 +31,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
       { href: "/dashboard/students", label: "People", icon: Users },
+      { href: "/dashboard/courses", label: "Courses", icon: GraduationCap },
       { href: "/dashboard/logs", label: "Access logs", icon: ClipboardList },
     ],
   },

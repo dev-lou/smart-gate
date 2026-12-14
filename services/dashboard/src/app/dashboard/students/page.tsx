@@ -84,6 +84,7 @@ interface Guest {
   updated_at: string;
 }
 
+/** Used until the course list loads, or when the courses table is not set up. */
 const DEPARTMENTS = ["ALL", "CBMSD", "CICI", "COAG", "Education"];
 
 /** Common reasons for a visit. The guard station offers the same list. */
@@ -221,6 +222,8 @@ export default function StudentsPage() {
   const [studentPage, setStudentPage] = useState(1);
   const [guestPage, setGuestPage] = useState(1);
   const [deptFilter, setDeptFilter] = useState("ALL");
+  /** The course codes the console keeps on the Courses page. */
+  const [courseCodes, setCourseCodes] = useState<string[]>(DEPARTMENTS.filter((d) => d !== "ALL"));
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [viewing, setViewing] = useState<Student | null>(null);
   const [editing, setEditing] = useState<Student | null>(null);
@@ -404,6 +407,26 @@ export default function StudentsPage() {
   const editFileInputRef = useRef<HTMLInputElement>(null);
   const editUploadTargetRef = useRef<number>(0);
   const editCameraFacingRef = useRef<"user" | "environment">("user");
+
+  /** The course list the console keeps; the built-in four stand in if the
+      courses table is not there yet. */
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    let mounted = true;
+    (async () => {
+      const { data, error: courseError } = await supabase
+        .from("courses")
+        .select("code, is_active")
+        .eq("is_active", true)
+        .order("code", { ascending: true });
+      if (!mounted || courseError || !data || data.length === 0) return;
+      setCourseCodes(data.map((row) => row.code as string));
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const loadStudents = useCallback(async () => {
     const supabase = getSupabase();
@@ -1241,7 +1264,7 @@ export default function StudentsPage() {
               />
             </div>
             <div className="flex gap-1.5 bg-white border border-surface-200 rounded-xl p-1 self-start max-w-full overflow-x-auto">
-              {DEPARTMENTS.map((d) => (
+              {["ALL", ...courseCodes].map((d) => (
                 <button
                   key={d}
                   onClick={() => setDeptFilter(d)}
@@ -2259,10 +2282,7 @@ export default function StudentsPage() {
                   <Select
                     value={editForm.department}
                     onChange={(value) => setEditForm((f) => ({ ...f, department: value }))}
-                    options={DEPARTMENTS.filter((d) => d !== "ALL").map((d) => ({
-                      value: d,
-                      label: d,
-                    }))}
+                    options={courseCodes.map((d) => ({ value: d, label: d }))}
                     placeholder="Select course…"
                     ariaLabel="Course"
                   />

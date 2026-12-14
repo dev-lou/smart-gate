@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "reac
 import { getSupabase } from "@/lib/supabase";
 import { ensureFaceBoxDetector, detectFaceBoxes, paintFaceBoxOverlay } from "@/lib/faceBox";
 import { useToast } from "./ToastProvider";
-import Select from "./Select";
+import Select, { type SelectOption } from "./Select";
 import {
   Camera,
   Image as ImageIcon,
@@ -81,6 +81,7 @@ interface EnrollmentForm {
   section: string;
 }
 
+/** Stand-in until the course list loads from the Courses page. */
 const COURSES = [
   { value: "CBMSD", label: "CBMSD" },
   { value: "CICI", label: "CICI" },
@@ -119,12 +120,40 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
     year: "",
     section: "",
   });
+  /** The course list the admin keeps on the Courses page. */
+  const [courseOptions, setCourseOptions] = useState<SelectOption[]>(COURSE_OPTIONS);
   const [photoSlots, setPhotoSlots] = useState<PhotoSlot[]>(
     PHOTO_ANGLES.map((angle) => ({ angle, file: null, preview: null, capturing: false })),
   );
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(null);
   const [enrollStep, setEnrollStep] = useState<1 | 2 | 3>(1);
   const [syncing, setSyncing] = useState(false);
+
+  // The course list comes from the Courses page. The built-in four stand in
+  // until it loads, or when the courses table is not set up yet.
+  useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    let mounted = true;
+    (async () => {
+      const { data, error } = await supabase
+        .from("courses")
+        .select("code, name, is_active")
+        .eq("is_active", true)
+        .order("code", { ascending: true });
+      if (!mounted || error || !data || data.length === 0) return;
+      setCourseOptions(
+        data.map((row) => ({
+          value: row.code as string,
+          label: row.code as string,
+          hint: (row.name as string | null) || undefined,
+        })),
+      );
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // ─── Camera ───────────────────────────────────────────
 
@@ -784,7 +813,7 @@ export default function EnrollmentWizard({ open, onClose, onEnrolled }: Enrollme
                     <Select
                       value={form.course}
                       onChange={(value) => handleInputChange("course", value)}
-                      options={COURSE_OPTIONS}
+                      options={courseOptions}
                       placeholder="Select course…"
                       ariaLabel="Course"
                     />
