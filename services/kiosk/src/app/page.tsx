@@ -64,8 +64,6 @@ const ZXING_SIZE = 640;
 /** Which phone camera the terminal uses. The tablet keeps the choice. */
 type CameraSide = "environment" | "user";
 const CAMERA_SIDE_KEY = "smart-gate-camera-side";
-/** The camera picked by name, for a laptop or a PC with two cameras. */
-const CAMERA_ID_KEY = "smart-gate-camera-id";
 
 /**
  * A code that the camera has not seen for this long counts as a new scan.
@@ -133,9 +131,8 @@ function timeLabel(at: number): string {
 }
 
 /**
- * Keep the terminal upright. A phone honours this in an installed app or in
- * full screen; a browser that refuses keeps its own rotation, and the
- * "turn the device upright" cover shows instead.
+ * Keep the terminal upright. The lock is asked for softly: a browser that
+ * refuses it only rejects the promise, and the screen keeps its own rotation.
  */
 function lockPortrait(): void {
   try {
@@ -147,8 +144,23 @@ function lockPortrait(): void {
     const request = orientation.lock?.("portrait");
     if (request) void request.catch(() => {});
   } catch {
-    // No orientation lock on this browser. The cover handles it.
+    // No orientation lock on this browser. Nothing to do.
   }
+}
+
+/**
+ * Take the whole screen, then hold it upright. Most browsers allow the lock
+ * only in full screen, and a tap is the gesture they ask for. A browser that
+ * refuses both keeps its own rotation, and the terminal fills what it gets.
+ */
+async function holdPortrait(): Promise<void> {
+  if (navigator.maxTouchPoints <= 0) return;
+  try {
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+  } catch {
+    // Full screen refused. The lock below may still work.
+  }
+  lockPortrait();
 }
 
 export default function QrTerminalPage() {
@@ -157,10 +169,6 @@ export default function QrTerminalPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   /** The back camera by default; the operator can pick the front one. */
   const [cameraSide, setCameraSide] = useState<CameraSide>("environment");
-  /** Cameras the browser can see. The list arrives after the camera opens. */
-  const [cameras, setCameras] = useState<{ id: string; label: string }[]>([]);
-  /** The camera chosen by name. Empty means "use the side". */
-  const [cameraId, setCameraId] = useState("");
   const [records, setRecords] = useState<ScanRecord[]>([]);
   /** A third student scanned while two cards were still up. */
   const [waitNotice, setWaitNotice] = useState(false);
@@ -286,85 +294,13 @@ export default function QrTerminalPage() {
   useEffect(() => {
     const savedSide = window.localStorage.getItem(CAMERA_SIDE_KEY);
     if (savedSide === "environment" || savedSide === "user") setCameraSide(savedSide);
-    setCameraId(window.localStorage.getItem(CAMERA_ID_KEY) ?? "");
   }, []);
 
   /** Flip between the back and the front camera and remember the choice. */
   const pickCameraSide = useCallback((side: CameraSide) => {
     window.localStorage.setItem(CAMERA_SIDE_KEY, side);
-    window.localStorage.removeItem(CAMERA_ID_KEY);
-    setCameraId("");
     setCameraSide(side);
   }, []);
-
-  /** Read the camera list. Labels show only after the camera is allowed. */
-  const listCameras = useCallback(async () => {
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      setCameras(
-        devices
-          .filter((device) => device.kind === "videoinput")
-          .map((device, index) => ({
-            id: device.deviceId,
-            label: device.label || `Camera ${index + 1}`,
-          })),
-      );
-    } catch {
-      // A browser without a camera list keeps the Back / Front buttons only.
-    }
-  }, []);
-
-  /**
-   * Step to the next camera. The list is read at press time, because a camera
-   * can be plugged in after the kiosk starts. A browser that hides the camera
-   * ids gets the front/back switch instead, and the panel says which one ran.
-   */
-  const switchCameraDevice = useCallback(async () => {
-    let list: MediaDeviceInfo[] = [];
-    try {
-      list = (await navigator.mediaDevices.enumerateDevices()).filter(
-        (device) => device.kind === "videoinput",
-      );
-      setCameras(
-        list.map((device, index) => ({
-          id: device.deviceId,
-          label: device.label || `Camera ${index + 1}`,
-        })),
-      );
-    } catch {
-      // No list at all: the side switch below still runs.
-    }
-
-    const usable = list.filter((device) => device.deviceId);
-    console.info("[Camera] switch pressed", {
-      seen: list.length,
-      usable: usable.length,
-      now: cameraId || cameraSide,
-    });
-
-    if (usable.length >= 2) {
-      // Start from the camera on screen now, so one press changes the picture.
-      const liveDevice = (() => {
-        const stream = videoRef.current?.srcObject;
-        return stream instanceof MediaStream
-          ? (stream.getVideoTracks()[0]?.getSettings().deviceId ?? "")
-          : "";
-      })();
-      const current = cameraId || liveDevice;
-      const index = usable.findIndex((device) => device.deviceId === current);
-      const next = usable[(index + 1) % usable.length];
-      window.localStorage.setItem(CAMERA_ID_KEY, next.deviceId);
-      setCameraId(next.deviceId);
-      return;
-    }
-
-    // One camera, or no names to pick from: ask for the other side.
-    const nextSide: CameraSide = cameraSide === "environment" ? "user" : "environment";
-    window.localStorage.setItem(CAMERA_SIDE_KEY, nextSide);
-    window.localStorage.removeItem(CAMERA_ID_KEY);
-    setCameraId("");
-    setCameraSide(nextSide);
-  }, [cameraId, cameraSide]);
 
   // ── Camera ────────────────────────────────────────────────
   // The side and the camera name are dependencies: a new one stops the old
@@ -382,8 +318,7 @@ export default function QrTerminalPage() {
           height: { ideal: 1080 },
           frameRate: { ideal: 30 },
         };
-        if (cameraId) wanted.deviceId = { exact: cameraId };
-        else wanted.facingMode = { ideal: cameraSide };
+        wanted.facingMode = { ideal: cameraSide };
         stream = await navigator.mediaDevices.getUserMedia({ video: wanted, audio: false });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -407,23 +342,12 @@ export default function QrTerminalPage() {
           })
           .catch(() => {});
         setCameraOn(true);
-        // The list is read after the first frame, because a browser hides the
-        // camera names until the camera is allowed.
-        void listCameras();
       } catch (err) {
-        // A camera that was unplugged leaves a saved name behind. Drop it and
-        // the effect runs again with the side the browser understands.
-        if (cameraId) {
-          window.localStorage.removeItem(CAMERA_ID_KEY);
-          setCameraId("");
-        }
         setCameraOn(false);
         setCameraError(
           err instanceof Error && err.name === "NotAllowedError"
             ? "Camera is blocked. Allow the camera, then reload."
-            : cameraId
-              ? "That camera is gone. Picking another one."
-              : "No camera found. Check the camera cable.",
+            : "No camera found. Check the camera cable.",
         );
       }
     })();
@@ -431,7 +355,7 @@ export default function QrTerminalPage() {
       cancelled = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [started, cameraSide, cameraId, listCameras]);
+  }, [started, cameraSide]);
 
   // ── Health ping ───────────────────────────────────────────
   // The admin Kiosk Health page reads this row. The kiosk drives no barrier,
@@ -1084,8 +1008,6 @@ export default function QrTerminalPage() {
   const openPanel = () => {
     setPanelOpen(true);
     void refreshStats();
-    // A camera plugged in after the start shows up here.
-    void listCameras();
   };
 
   const openQueue = () => {
@@ -1095,7 +1017,7 @@ export default function QrTerminalPage() {
 
   const start = () => {
     unlockAudio();
-    lockPortrait();
+    void holdPortrait();
     setStarted(true);
   };
 
@@ -1367,25 +1289,6 @@ export default function QrTerminalPage() {
                 </dd>
               </div>
               <div>
-                <dt>Camera device</dt>
-                <dd>
-                  <span className="qk-camera-pick">
-                    <span className="qk-camera-name">
-                      {cameras.find((camera) => camera.id === cameraId)?.label ??
-                        (cameraId ? "Saved camera" : "Automatic")}
-                    </span>
-                    <span className="qk-camera-count">
-                      {cameras.length} {cameras.length === 1 ? "camera" : "cameras"}
-                    </span>
-                    <span className="qk-camera-switch">
-                      <button type="button" onClick={() => void switchCameraDevice()}>
-                        Switch
-                      </button>
-                    </span>
-                  </span>
-                </dd>
-              </div>
-              <div>
                 <dt>Face engine</dt>
                 <dd data-ok={faceReady}>{faceNote || (faceReady ? "Ready" : "Loading…")}</dd>
               </div>
@@ -1511,18 +1414,6 @@ export default function QrTerminalPage() {
           </div>
         </div>
       )}
-
-      {/* A phone or tablet that stays sideways gets this cover. The terminal
-          is built for the upright hold, and the browser cannot turn a phone
-          that does not allow the lock. */}
-      <div className="qk-rotate" role="presentation">
-        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-          <rect x="15" y="5" width="18" height="38" rx="3" />
-          <path d="M21 39h6" />
-        </svg>
-        <p>Turn the device upright</p>
-        <span>The terminal uses portrait only.</span>
-      </div>
 
       {!started && (
         <button type="button" className="qk-start" onClick={start}>

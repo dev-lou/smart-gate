@@ -6,11 +6,12 @@
  * Offline audio feedback for the kiosk — no internet:
  *   - Chimes synthesized with the WebAudio API
  *   - Human voice lines from /public/audio/*.mp3 when present
- *     (welcome.mp3, denied.mp3, override.mp3) — a real recording beats
- *     any device TTS. Missing files fall back to speechSynthesis.
+ *     (denied.mp3, override.mp3) — a real recording beats any device TTS.
+ *     Missing files fall back to speechSynthesis.
  *
  * Sounds:
- *   - Grant:  pleasant two-tone chime + "Welcome to ISUFST"
+ *   - Grant:  pleasant two-tone chime + "Thank you for visiting."
+ *     The exit gate says goodbye, not welcome.
  *   - Deny:   low buzz + "Access denied. Please see the guard."
  *   - Override: short click + "Manual override."
  *   - Unknown face: soft beep, throttled (see shouldPlayBeep)
@@ -210,27 +211,16 @@ function speak(text: string): void {
 
 // ─── Public API ─────────────────────────────────────────────
 
-/**
- * School initials spoken in the grant message (from synced settings).
- * Defaults to ISUFST until the kiosk loads its settings.
- */
-let schoolInitials = "ISUFST";
-
-export function setVoiceSchool(initials: string): void {
-  if (initials && initials.trim().length > 0) {
-    schoolInitials = initials.trim();
-  }
-}
-
 // ─── Human voice recordings ─────────────────────────────────
-// Drop real recordings in services/kiosk/public/audio/:
-//   welcome.mp3  — "Welcome to ISUFST." (grant)
+// Drop real recordings in services/kiosk-out/public/audio/:
 //   denied.mp3   — "Access denied. Please see the guard." (deny)
 //   override.mp3 — "Manual override." (override)
+// The goodbye line is spoken by the device, so the exit kiosk never plays the
+// entrance recording that says "Welcome".
 // Any decent phone recorder works — record close, quiet room, female voice.
 // A missing/unplayable file silently falls back to speechSynthesis.
 const VOICE_FILES: Record<VoiceCue, string | null> = {
-  grant: "/audio/welcome.mp3",
+  grant: null,
   deny: "/audio/denied.mp3",
   override: "/audio/override.mp3",
   unknown: null,
@@ -277,7 +267,8 @@ export function playCue(cue: VoiceCue): void {
 
   switch (cue) {
     case "grant":
-      playRecording(cue, () => speak(`Welcome to ${schoolInitials}.`));
+      // Leaving is not arriving: the exit gate says goodbye.
+      playRecording(cue, () => speak("Thank you for visiting."));
       break;
     case "deny":
       playRecording(cue, () => speak("Access denied. Please see the guard."));
