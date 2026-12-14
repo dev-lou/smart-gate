@@ -73,9 +73,19 @@
   pointer-events: none;
   background:
     radial-gradient(circle at center, rgba(214, 229, 252, 0.16) 1px, transparent 1.1px),
-    linear-gradient(180deg, rgba(6, 20, 44, 0.78) 0%, rgba(6, 20, 44, 0.18) 18%, rgba(6, 20, 44, 0) 45%, rgba(6, 20, 44, 0.5) 88%, rgba(6, 20, 44, 0.78) 100%),
+    linear-gradient(
+      180deg,
+      rgba(6, 20, 44, 0.78) 0%,
+      rgba(6, 20, 44, 0.18) 18%,
+      rgba(6, 20, 44, 0) 45%,
+      rgba(6, 20, 44, 0.5) 88%,
+      rgba(6, 20, 44, 0.78) 100%
+    ),
     radial-gradient(72% 62% at 50% 46%, rgba(6, 20, 44, 0) 38%, rgba(6, 20, 44, 0.6) 100%);
-  background-size: 22px 22px, 100% 100%, 100% 100%;
+  background-size:
+    22px 22px,
+    100% 100%,
+    100% 100%;
 }
 
 /* Top bar */
@@ -116,7 +126,7 @@
 
 .qk-school {
   margin: 0;
-  font-size: clamp(11px, 1.5vh, 14px);
+  font-size: clamp(14px, 2.1vh, 21px);
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -157,7 +167,9 @@
   justify-content: center;
   gap: clamp(16px, 2.6vh, 30px);
   padding: clamp(76px, 11vh, 112px) clamp(14px, 3vw, 40px) clamp(104px, 14vh, 150px);
-  transition: opacity 0.35s ease, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    opacity 0.35s ease,
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .qk-scan.is-dim {
@@ -339,7 +351,9 @@
   background-image:
     radial-gradient(circle at center, rgba(11, 42, 91, 0.1) 1.1px, transparent 1.2px),
     linear-gradient(180deg, #ffffff 0%, #eef3fd 100%);
-  background-size: 16px 16px, 100% 100%;
+  background-size:
+    16px 16px,
+    100% 100%;
   pointer-events: none;
 }
 
@@ -784,8 +798,7 @@
   overflow: hidden;
   text-align: left;
   color: #fff;
-  background:
-    radial-gradient(120% 78% at 50% 0%, #17458a 0%, #0b2a5b 40%, #061631 100%);
+  background: radial-gradient(120% 78% at 50% 0%, #17458a 0%, #0b2a5b 40%, #061631 100%);
 }
 
 /* Security-print texture: two fine line sets, faded out from the centre.
@@ -1052,7 +1065,10 @@
   background: rgba(8, 24, 52, 0.55);
   color: #fff;
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, border-radius 0.2s ease;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    border-radius 0.2s ease;
 }
 
 .qk-gear:hover {
@@ -1100,9 +1116,13 @@
   background-image:
     radial-gradient(circle at center, rgba(11, 42, 91, 0.1) 1.1px, transparent 1.2px),
     linear-gradient(180deg, #ffffff 0%, #ffffff 58%, #eef3fd 100%);
-  background-size: 16px 16px, 100% 100%;
+  background-size:
+    16px 16px,
+    100% 100%;
   color: var(--ink);
-  box-shadow: -24px 0 60px rgba(4, 16, 40, 0.35), 0 2px 0 rgba(255, 255, 255, 0.7) inset;
+  box-shadow:
+    -24px 0 60px rgba(4, 16, 40, 0.35),
+    0 2px 0 rgba(255, 255, 255, 0.7) inset;
   animation: qk-slide-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -1221,13 +1241,19 @@
   border: 1px solid rgba(11, 42, 91, 0.14);
   border-radius: clamp(16px, 2.2vh, 22px);
   background-color: #f2f7ff;
-  background-image: radial-gradient(circle at center, rgba(26, 86, 196, 0.18) 1.1px, transparent 1.2px);
+  background-image: radial-gradient(
+    circle at center,
+    rgba(26, 86, 196, 0.18) 1.1px,
+    transparent 1.2px
+  );
   background-size: 14px 14px;
   font: inherit;
   color: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.18s ease, transform 0.18s ease;
+  transition:
+    border-color 0.18s ease,
+    transform 0.18s ease;
 }
 
 .qk-queue:hover {
@@ -1262,7 +1288,11 @@
 .qk-queue.has-waiting {
   border-color: rgba(163, 93, 0, 0.35);
   background-color: #fdf6e7;
-  background-image: radial-gradient(circle at center, rgba(163, 93, 0, 0.2) 1.1px, transparent 1.2px);
+  background-image: radial-gradient(
+    circle at center,
+    rgba(163, 93, 0, 0.2) 1.1px,
+    transparent 1.2px
+  );
 }
 
 .qk-queue-count {
@@ -1327,7 +1357,9 @@
   background-image:
     radial-gradient(circle at center, rgba(11, 42, 91, 0.1) 1.1px, transparent 1.2px),
     linear-gradient(180deg, #ffffff 0%, #eef3fd 100%);
-  background-size: 16px 16px, 100% 100%;
+  background-size:
+    16px 16px,
+    100% 100%;
   box-shadow: 0 24px 60px rgba(4, 12, 26, 0.32);
   overflow: hidden;
 }
@@ -1471,7 +1503,9 @@
   letter-spacing: 0.05em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease;
 }
 
 .qk-btn:hover {
@@ -1922,7 +1956,6 @@
   transform: rotate(-6deg);
 }
 
-
 /* The camera frame gives the taller sheet its room. */
 @media (max-width: 699px), (max-aspect-ratio: 5/6) {
   .qk-root.has-pair .qk-scan {
@@ -1965,7 +1998,9 @@
   background-image:
     radial-gradient(circle at center, rgba(11, 42, 91, 0.11) 1.1px, transparent 1.2px),
     linear-gradient(180deg, #ffffff 0%, #eef3fd 100%);
-  background-size: 16px 16px, 100% 100%;
+  background-size:
+    16px 16px,
+    100% 100%;
   box-shadow: 0 24px 60px rgba(4, 16, 40, 0.42);
   text-align: center;
   transform: translate(-50%, -50%);
@@ -2279,3 +2314,747 @@
   }
 }
 
+/* ── Full-screen split: record on the left, reader on the right ───────
+   The screen halves at the middle. The record, the prompt and the start
+   button take the left half. The camera, the frame and the sweep take the
+   right half. Each card slides in from the left edge when a code is read,
+   so a new record is easy to see from a distance. These rules come last,
+   so they win over the single-screen layout above. */
+.qk-split .qk-info {
+  position: absolute;
+  inset: 0 50% 0 0;
+  z-index: 2;
+  /* No campus photo and no idle logo: the scanner has the screen. */
+  display: none;
+  place-items: center;
+  padding: clamp(92px, 12vh, 126px) clamp(16px, 2.2vw, 36px) clamp(22px, 3.4vh, 36px);
+  background: #061631;
+}
+
+/* The portrait campus photo fills the half, under a light navy wash. */
+.qk-split .qk-info::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(6, 20, 44, 0.4) 0%,
+      rgba(6, 20, 44, 0.14) 44%,
+      rgba(6, 20, 44, 0.55) 100%
+    ),
+    #061631 url("/background-portrait.webp") center bottom / cover no-repeat;
+}
+
+/* The right half is white. The picture shows inside one large square only.
+   No z-index here: the stage would then hold a stacking context, and the
+   brand bar could not sit above the left half. */
+.qk-split .qk-stage {
+  inset: 0;
+  /* A drawing-board field: a dot in the middle of each cell, a thin line every
+     28px, a stronger line every 140px, a blue glow at the top and a warm glow
+     at the foot. All of it is faint, so the square still leads the eye. */
+  /* The campus photo covers the whole screen, under a light veil so the navy
+     words and the record keep their contrast. */
+  background-color: #dfeafd;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(236, 245, 255, 0.52) 0%,
+      rgba(233, 243, 255, 0.62) 42%,
+      rgba(238, 246, 255, 0.84) 100%
+    ),
+    url("/back.png");
+  background-size: 100% 100%, cover;
+  background-position: 0 0, center bottom;
+  background-repeat: no-repeat;
+  border-left: 0;
+}
+
+/* Two wide rings, half off the screen, give the field depth without noise. */
+.qk-split .qk-stage::before,
+.qk-split .qk-stage::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.qk-split .qk-stage::before {
+  width: min(78vmin, 660px);
+  aspect-ratio: 1;
+  right: -16%;
+  bottom: -30%;
+  border: 1px solid rgba(11, 42, 91, 0.08);
+  box-shadow: 0 0 0 46px rgba(26, 86, 196, 0.025);
+}
+
+.qk-split .qk-stage::after {
+  width: min(42vmin, 360px);
+  aspect-ratio: 1;
+  left: -12%;
+  top: 6%;
+  border: 1px solid rgba(200, 164, 92, 0.16);
+}
+
+/* The words stand above a smaller square, both centred in the right half. */
+.qk-split .qk-reader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3.4vh, 34px);
+  padding: clamp(100px, 14.5vh, 126px) clamp(16px, 2vw, 28px) clamp(62px, 8.6vh, 94px);
+  /* The words and the square take the right side, so the record and the
+     campus photo keep the left. */
+  left: 58%;
+}
+
+
+
+/* The brand bar runs the full width, left to right, with no band of its own:
+   the words sit on the campus photo. */
+.qk-split .qk-topbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 6;
+  background: none;
+  border-bottom: 0;
+}
+
+/* On the pale sky the words are navy, not white. */
+.qk-split .qk-school {
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(17px, 2.6vh, 26px);
+  letter-spacing: 0.015em;
+  color: var(--navy);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
+}
+
+.qk-split .qk-clock {
+  font-size: clamp(19px, 2.9vh, 31px);
+  color: var(--navy);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
+}
+
+/* ── Motto strip ──────────────────────────────────────────────────────
+   A thin line of the four values walks from left to right under the header.
+   The edges fade out, so the words come and go without a hard cut. */
+.qk-split .qk-motto {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(8px, 1.5vh, 20px);
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 9%,
+    #000 91%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(90deg, transparent 0%, #000 9%, #000 91%, transparent 100%);
+}
+
+.qk-split .qk-motto-track {
+  display: flex;
+  width: max-content;
+  animation: qk-motto-walk 30s linear infinite;
+}
+
+.qk-split .qk-motto-track > span {
+  padding-right: clamp(58px, 7.5vw, 120px);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 600;
+  font-size: clamp(12px, 1.85vh, 16px);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(11, 42, 91, 0.75);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+@keyframes qk-motto-walk {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* The transparent mark, left of the name. No plate behind it. */
+.qk-split .qk-brand-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  background: none;
+}
+
+.qk-split .qk-topbar .qk-logo {
+  height: clamp(38px, 7.4vh, 62px);
+  width: auto;
+  opacity: 1;
+}
+
+/* ── Left half, nothing read yet: the school logo, no plate ─────── */
+.qk-split .qk-info-logo {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  animation: qk-plate-in 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-split .qk-info-logo img {
+  width: min(44vw, 430px, 44vh);
+  height: auto;
+  max-width: 100%;
+  /* A soft shadow keeps the mark clear of the photo behind it. */
+  filter: drop-shadow(0 14px 30px rgba(2, 8, 20, 0.45));
+  /* A slow beat, like a heart, so the logo looks alive. */
+  animation: qk-beat 2.4s ease-in-out infinite;
+}
+
+@keyframes qk-beat {
+  0%,
+  26%,
+  46%,
+  100% {
+    transform: scale(1);
+  }
+  12% {
+    transform: scale(1.055);
+  }
+  34% {
+    transform: scale(1.035);
+  }
+}
+
+
+/* ── Left half, the record ───────────────────────────────────────────
+   The card holder fills the left half instead of rising from the foot.
+   Two cards stack, because half a screen is too narrow for a pair. */
+.qk-split .qk-sheet,
+.qk-split .qk-sheet.is-open,
+.qk-split .qk-sheet.is-pair {
+  left: 0;
+  right: auto;
+  top: 0;
+  bottom: 0;
+  width: 56%;
+  max-height: none;
+  display: flex;
+  /* The record starts below the header, at the height of the marked area. */
+  align-items: flex-start;
+  justify-content: center;
+  /* No panel of its own: the blue field runs behind the record too. */
+  background: none;
+  border-right: 0;
+  padding: clamp(180px, 26vh, 240px) clamp(16px, 2.2vw, 36px) clamp(64px, 8.6vh, 94px);
+  overflow-y: auto;
+  /* Closed, the panel waits off the left edge, so the scanner has the whole
+     screen. It slides in when a record arrives. */
+  transform: translateX(-104%);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qk-split .qk-sheet.is-open {
+  transform: translateX(0);
+}
+
+/* The holder is empty and transparent while no record is up. It must not
+   cover the start button or the idle prompt below it. */
+.qk-split .qk-sheet:not(.is-open) {
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    visibility 0.2s;
+}
+
+.qk-split .qk-sheet.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.qk-split .qk-cards {
+  width: 100%;
+  justify-items: center;
+  gap: clamp(10px, 1.6vh, 18px);
+}
+
+.qk-split .qk-cards.is-pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ── Left half, the record: a full-height profile, not an ID card ─────
+   The round face comes first, then the name in large type, then the facts.
+   The whole block sits under the header and fills the half. */
+/* The face on the left as a tall card, the facts stacked on the right, as
+   drawn on the board. */
+.qk-split .qk-person {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: clamp(14px, 2vw, 28px);
+  width: 100%;
+  text-align: left;
+  animation: qk-id-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The facts column: it runs the full height of the photo, one row after the
+   other, with the verdict at the foot. */
+.qk-split .qk-person-body {
+  display: flex;
+  flex-direction: column;
+  /* The rows fill the height of the photo and the pill sits at its foot. */
+  justify-content: space-between;
+  gap: clamp(8px, 1.4vh, 16px);
+  flex: 1;
+  min-width: 0;
+}
+
+/* A tall rectangle, not a circle, as drawn on the board. */
+.qk-split .qk-person-photo {
+  flex: 0 0 auto;
+  width: 38%;
+  max-width: 320px;
+  aspect-ratio: 5 / 7;
+  overflow: hidden;
+  border: 4px solid #fff;
+  border-radius: clamp(10px, 1.6vh, 18px);
+  background: var(--blue-soft);
+  box-shadow: 0 18px 40px rgba(6, 20, 44, 0.24);
+}
+
+.qk-split .qk-person-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.qk-split .qk-person-initials {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(40px, 8vh, 84px);
+  color: var(--navy);
+  opacity: 0.5;
+}
+
+/* The facts: the label on the left, the value in large type on the right,
+   one line each, with a thin rule under it. The rows share the height of the
+   column, so the block reaches the foot of the photo. */
+.qk-split .qk-person-info {
+  display: grid;
+  grid-auto-rows: 1fr;
+  flex: 1;
+  gap: clamp(4px, 0.8vh, 10px);
+  width: 100%;
+  text-align: left;
+}
+
+.qk-split .qk-person-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(10px, 2vw, 24px);
+  padding-bottom: clamp(6px, 1.1vh, 13px);
+  border-bottom: 1.5px solid rgba(11, 42, 91, 0.16);
+}
+
+.qk-split .qk-person-row > span {
+  flex: none;
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 600;
+  font-size: clamp(12px, 1.8vh, 16px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(11, 42, 91, 0.8);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+}
+
+.qk-split .qk-person-row > strong {
+  min-width: 0;
+  text-align: right;
+  font-family: "Urbanist", "Inter", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: clamp(22px, 3.4vh, 36px);
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--navy);
+  /* A pale halo keeps the letters clear where the photo is busy. */
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.9);
+  overflow-wrap: anywhere;
+}
+
+/* The name gets its own line, like a headline: the small label on top, then
+   the name across the full width of the column. */
+.qk-split .qk-person-row.is-name {
+  display: grid;
+  gap: clamp(2px, 0.6vh, 7px);
+}
+
+.qk-split .qk-person-row.is-name > strong {
+  text-align: left;
+  font-size: clamp(28px, 4.6vh, 46px);
+  line-height: 1.05;
+}
+
+.qk-split .qk-person-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(12px, 2.4vw, 22px);
+  margin-top: clamp(6px, 1.6vh, 16px);
+}
+
+/* The time carries its own small label, so nobody has to guess what it is. */
+.qk-split .qk-person-stamp {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.qk-split .qk-person-stamp-label {
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(11px, 1.5vh, 14px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(11, 42, 91, 0.6);
+}
+
+.qk-split .qk-person-stamp-time {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  font-size: clamp(16px, 2.4vh, 24px);
+  letter-spacing: 0.06em;
+  color: var(--navy);
+}
+
+.qk-split .qk-person-verdict {
+  margin-top: clamp(4px, 1vh, 10px);
+  padding: clamp(6px, 1vh, 10px) clamp(16px, 2.4vw, 28px);
+  border-radius: 999px;
+  background: var(--navy);
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  font-size: clamp(13px, 1.85vh, 17px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.qk-split .qk-person-verdict[data-ok="false"] {
+  background: var(--no);
+  color: #fff;
+}
+
+.qk-split .qk-person-note {
+  margin: 0;
+  max-width: 34ch;
+  font-size: clamp(12px, 1.5vh, 15px);
+  line-height: 1.35;
+  color: rgba(11, 42, 91, 0.85);
+}
+
+.qk-split .qk-card {
+  max-width: min(470px, 100%);
+}
+
+/* One card rises from the left edge, one after the other for a pair. */
+.qk-split .qk-cards > .qk-card {
+  animation: qk-id-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.qk-split .qk-cards > .qk-card:nth-child(2) {
+  animation-delay: 0.1s;
+}
+
+@keyframes qk-id-in {
+  from {
+    opacity: 0;
+    transform: translateX(-42px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes qk-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Right half, the reader ───────────────────────────────────────────
+   One large square. The picture is clipped to it, so the white half stays
+   quiet and the code is easy to line up. */
+.qk-split .qk-stage .qk-frame {
+  position: relative;
+  width: min(54%, 40vh);
+  aspect-ratio: 1;
+  max-height: none;
+  overflow: hidden;
+  border-radius: clamp(12px, 1.8vh, 20px);
+  background: #0a1a33;
+  box-shadow: 0 18px 44px rgba(4, 16, 40, 0.22);
+}
+
+/* The picture fills the square, and nothing outside the square shows it. */
+.qk-split .qk-stage .qk-frame .qk-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The corners and the sweep take a fresh key for each record, so the square
+   pulses once every time a code is read. */
+.qk-split .qk-frame-fx {
+  position: absolute;
+  inset: 0;
+  display: block;
+  animation: qk-frame-hit 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes qk-frame-hit {
+  from {
+    transform: scale(0.965);
+    opacity: 0.7;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* No picture yet: no card at all. The dotted field runs edge to edge and the
+   corner marks alone show where the pass goes. */
+.qk-split .qk-stage .qk-frame.is-off {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The camera keeps running while it is hidden, so a tap that starts the
+   picture never rebuilds the video element. */
+.qk-split .qk-frame.is-off .qk-video,
+.qk-split .qk-frame.is-off .qk-sweep {
+  visibility: hidden;
+}
+
+/* The corner marks stay on the empty box: a light blue viewfinder that shows
+   where the code goes, before the camera even starts. */
+.qk-split .qk-frame.is-off .qk-corner {
+  width: clamp(34px, 6vmin, 62px);
+  height: clamp(34px, 6vmin, 62px);
+  border-width: 3px;
+  border-color: rgba(26, 86, 196, 0.42);
+  filter: none;
+}
+
+.qk-split .qk-cam-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 8%;
+  text-align: center;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.2vh, 11px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@keyframes qk-plate-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.qk-split .qk-cam-idle-note {
+  margin: 0;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(9px, 1.2vh, 11px);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* The status line under the square sits on white, so it reads in navy. It
+   takes the right half, under the square. */
+.qk-split .qk-strip {
+  color: var(--navy);
+  text-shadow: none;
+  left: 50%;
+  right: 0;
+}
+
+.qk-split .qk-strip .qk-dot-pulse {
+  background: var(--blue);
+}
+
+/* ── First screen ─────────────────────────────────────────────────────
+   The whole screen is the tap target. The words sit inside the square, on
+   the white half, so they read in navy. */
+.qk-split .qk-start {
+  inset: 0;
+  z-index: 3;
+  padding: 0;
+  background: transparent;
+}
+
+.qk-split .qk-start-copy {
+  position: static;
+  inset: auto;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(8px, 1.4vh, 16px);
+  padding: 0;
+  text-align: center;
+}
+
+.qk-split .qk-start-copy .qk-start-title {
+  margin: 0;
+  font-size: clamp(32px, 6.4vh, 72px);
+  letter-spacing: -0.015em;
+  color: var(--navy);
+  text-shadow: none;
+}
+
+/* Signal blue, not brass: the right half has no gold in it. */
+.qk-split .qk-start-copy .qk-start-title em {
+  color: var(--blue);
+}
+
+/* A soft blue pool behind the words draws the eye to the middle of the box. */
+.qk-split .qk-start-copy {
+  background: radial-gradient(52% 42% at 50% 48%, rgba(26, 86, 196, 0.09), transparent 72%);
+}
+
+.qk-split .qk-start-copy .qk-start-rule {
+  width: min(66%, 260px);
+  background: linear-gradient(90deg, transparent, rgba(26, 86, 196, 0.5), transparent);
+}
+
+.qk-split .qk-start-copy .qk-start-rule::after {
+  background: var(--blue);
+  box-shadow: 0 0 14px rgba(26, 86, 196, 0.45);
+}
+
+.qk-split .qk-start-copy .qk-start-sub {
+  margin: 0;
+  font-size: clamp(10.5px, 1.6vh, 15px);
+  letter-spacing: 0.26em;
+  color: rgba(11, 42, 91, 0.6);
+}
+
+/* ── Scanner pass ─────────────────────────────────────────────────────
+   A soft band of light runs down the empty box on a loop, like the bar of
+   a flatbed scanner. It passes behind the words, so the words stay sharp. */
+.qk-split .qk-frame.is-off::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30%;
+  background: linear-gradient(
+    180deg,
+    rgba(26, 86, 196, 0) 0%,
+    rgba(26, 86, 196, 0.07) 72%,
+    rgba(26, 86, 196, 0.24) 100%
+  );
+  border-bottom: 1px solid rgba(26, 86, 196, 0.3);
+  /* The sides fade out, so the band has no hard edges. */
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 14%,
+    #000 86%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  pointer-events: none;
+  animation: qk-idle-pass 5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes qk-idle-pass {
+  0% {
+    top: -34%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+/* A narrow half: the card keeps its shape and the words step down. */
+@media (max-aspect-ratio: 1/1) {
+  .qk-split .qk-cards {
+    gap: 10px;
+  }
+
+  .qk-split .qk-name {
+    font-size: clamp(17px, 3.4vh, 24px);
+  }
+
+  .qk-split .qk-stage .qk-frame {
+    width: min(92%, 48vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qk-split .qk-cards > .qk-card,
+  .qk-split .qk-info-logo,
+  .qk-split .qk-info-logo img,
+  .qk-split .qk-stage .qk-frame {
+    animation: none !important;
+  }
+
+  /* The scanner pass is decoration; it stops here. */
+  .qk-split .qk-frame.is-off::after {
+    display: none;
+  }
+
+  /* The motto holds still for anyone who asks for less motion. */
+  .qk-split .qk-motto-track {
+    animation: none;
+  }
+}

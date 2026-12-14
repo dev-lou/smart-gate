@@ -26,6 +26,9 @@ export interface StoredStudent {
   name: string;
   student_id: string;
   department: string;
+  /** Year level and section, as the console holds them. */
+  grade?: string | null;
+  section?: string | null;
   uniform_type: string;
   photo_url: string | null;
   /** Guest E-Pass (015): host + expiry synced from guests table */

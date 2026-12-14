@@ -151,7 +151,9 @@ export async function downloadStudents(): Promise<number> {
 
   const { data, error } = await supabase
     .from("students")
-    .select("id, name, student_id, department, uniform_type, photo_url, is_active, updated_at")
+    .select(
+      "id, name, student_id, department, grade, section, uniform_type, photo_url, is_active, updated_at",
+    )
     .eq("is_active", true);
 
   if (error) throw error;
@@ -212,6 +214,8 @@ export async function downloadStudents(): Promise<number> {
     name: string;
     student_id?: string | null;
     department?: string | null;
+    grade?: string | null;
+    section?: string | null;
     uniform_type?: string | null;
     photo_url: string | null;
     is_active?: boolean | null;
@@ -229,6 +233,8 @@ export async function downloadStudents(): Promise<number> {
       name: s.name,
       student_id: s.student_id ?? "",
       department: s.department ?? "",
+      grade: s.grade ?? null,
+      section: s.section ?? null,
       uniform_type: s.uniform_type ?? "default",
       host_name: (s as { host_name?: string | null }).host_name ?? null,
       purpose: (s as { purpose?: string | null }).purpose ?? null,

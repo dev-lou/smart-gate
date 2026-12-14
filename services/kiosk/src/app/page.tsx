@@ -3,10 +3,10 @@
 /**
  * Smart Gate kiosk — QR or face terminal
  * ======================================
- * Two ways in, either one is enough: the school-ID QR or a face that matches a
- * stored record. The camera fills the screen so the code is easy to line up and
- * the face is easy to read. The record rises from the bottom with the photo,
- * name, course and ID.
+ * The screen splits in half. The right half is the QR reader, with the code
+ * easy to line up. The left half holds the record: photo, name, course and ID.
+ * A card slides in from the left each time a code is read, and the right half
+ * shows the school logo while the camera is off.
  *
  * The kiosk drives no barrier and no controller. It reads the code, shows the
  * record and writes the log. All gate hardware is out of this app.
@@ -44,12 +44,6 @@ import { playCue, unlockAudio } from "@/lib/voice";
 
 /** How long one record card stays up, then it clears by itself. */
 const CARD_HOLD_MS = 5_000;
-
-/** Two students can be on screen at once. A third one waits. */
-const MAX_CARDS = 2;
-
-/** How long the "please wait" note stays up. */
-const WAIT_NOTICE_MS = 3_000;
 
 /** Camera read interval — about 12 tries a second. */
 const SCAN_INTERVAL_MS = 80;
@@ -121,7 +115,9 @@ function timeLabel(at: number): string {
   return new Date(at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 }
 
-/** First letters of the name, for a record with no photo. */function initialsOf(name: string | null | undefined): string {
+/** First letters of the name, for a record with no photo. */ function initialsOf(
+  name: string | null | undefined,
+): string {
   return (name ?? "")
     .split(" ")
     .filter(Boolean)
@@ -170,8 +166,6 @@ export default function QrTerminalPage() {
   /** The back camera by default; the operator can pick the front one. */
   const [cameraSide, setCameraSide] = useState<CameraSide>("environment");
   const [records, setRecords] = useState<ScanRecord[]>([]);
-  /** A third student scanned while two cards were still up. */
-  const [waitNotice, setWaitNotice] = useState(false);
   const [clock, setClock] = useState("");
   const [enrolled, setEnrolled] = useState(0);
   const [faceReady, setFaceReady] = useState(false);
@@ -223,7 +217,6 @@ export default function QrTerminalPage() {
   const lastShownRef = useRef<Map<string, number>>(new Map());
   /** One clear timer per card, so each card frees its own slot. */
   const holdTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Debug read-out ────────────────────────────────────────
   // `?debug=1` prints what the camera read, on the screen. It is how a gate
@@ -235,9 +228,7 @@ export default function QrTerminalPage() {
   // ── Clock ─────────────────────────────────────────────────
   useEffect(() => {
     const tick = () =>
-      setClock(
-        new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
-      );
+      setClock(new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }));
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -408,13 +399,6 @@ export default function QrTerminalPage() {
     [commitRecords],
   );
 
-  /** Two cards fill the screen. A third student is asked to wait. */
-  const flashWait = useCallback(() => {
-    if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
-    setWaitNotice(true);
-    waitTimerRef.current = setTimeout(() => setWaitNotice(false), WAIT_NOTICE_MS);
-  }, []);
-
   /**
    * Send the new log at once. The tablet queue still holds it until the cloud
    * takes it, so a failed push loses nothing and the next sync retries.
@@ -488,12 +472,6 @@ export default function QrTerminalPage() {
       method: ScanMethod,
       confidence: number | null,
     ) => {
-      // Two cards are the limit. The third student waits for one to clear.
-      if (recordsRef.current.length >= MAX_CARDS) {
-        flashWait();
-        return;
-      }
-
       const now = Date.now();
 
       // One person, one card. A card that is still up for this person is not
@@ -501,8 +479,7 @@ export default function QrTerminalPage() {
       // hold counts from the moment the card appeared, so the next card for
       // this person is only possible after it has cleared.
       const personKey = person?.id ?? scannedId;
-      const samePerson = (item: ScanRecord) =>
-        (item.person?.id ?? item.scannedId) === personKey;
+      const samePerson = (item: ScanRecord) => (item.person?.id ?? item.scannedId) === personKey;
       if (recordsRef.current.some(samePerson)) return;
       if (now - (lastShownRef.current.get(personKey) ?? 0) < CARD_HOLD_MS) return;
       lastShownRef.current.set(personKey, now);
@@ -515,22 +492,21 @@ export default function QrTerminalPage() {
         now,
       });
 
+      // One record at a time. A new scan replaces the record on the screen,
+      // and the old hold timer is dropped with it.
       const key = `${method}-${scannedId}-${now}`;
-      commitRecords([
-        ...recordsRef.current,
-        { key, person, scannedId, decision, method, at: now },
-      ]);
+      holdTimersRef.current.forEach((timer) => clearTimeout(timer));
+      holdTimersRef.current.clear();
+      commitRecords([{ key, person, scannedId, decision, method, at: now }]);
       holdTimersRef.current.set(
         key,
         setTimeout(() => clearRecord(key), CARD_HOLD_MS),
       );
 
-      playCue(
-        decision.allowed ? "grant" : decision.status === "unknown" ? "unknown" : "deny",
-      );
+      playCue(decision.allowed ? "grant" : decision.status === "unknown" ? "unknown" : "deny");
       await writeLog(person, decision, method, confidence);
     },
-    [commitRecords, clearRecord, flashWait, writeLog],
+    [commitRecords, clearRecord, writeLog],
   );
 
   // ── One code → record → log ───────────────────────────────
@@ -643,19 +619,14 @@ export default function QrTerminalPage() {
         const embedding = await getFaceEmbedding(video, faces[0].bbox, canvas);
         if (!embedding) return;
 
-        const match = matchFace(
-          embedding,
-          enrolledFacesRef.current,
-          matchThresholdRef.current,
-        );
+        const match = matchFace(embedding, enrolledFacesRef.current, matchThresholdRef.current);
         if (!match.matched || match.ambiguous || !match.person) return;
 
         const now = Date.now();
         const last = lastFaceRef.current;
         if (last && last.id === match.person.id && now - last.at < FACE_COOLDOWN_MS) return;
 
-        const person =
-          (await getAllStudents()).find((s) => s.id === match.person?.id) ?? null;
+        const person = (await getAllStudents()).find((s) => s.id === match.person?.id) ?? null;
         if (!person) return;
 
         lastFaceRef.current = { id: person.id, at: now };
@@ -770,9 +741,7 @@ export default function QrTerminalPage() {
         | undefined;
       const range = caps?.exposureCompensation;
       if (!range) return;
-      const next = shortest
-        ? range.min
-        : Math.min(range.max, Math.max(range.min, value));
+      const next = shortest ? range.min : Math.min(range.max, Math.max(range.min, value));
       if (next === exposure) return;
       exposure = next;
       track
@@ -807,8 +776,7 @@ export default function QrTerminalPage() {
         // Auto light, sampled every fifth try so the read stays cheap.
         if (attempt % 5 === 1) {
           const caps = videoTrack()?.getCapabilities?.() as
-            | (MediaTrackCapabilities & { torch?: boolean })
-            | undefined;
+            (MediaTrackCapabilities & { torch?: boolean }) | undefined;
           const brightness = luma(video);
           if (brightness !== null) {
             if (brightness > 190) {
@@ -954,7 +922,6 @@ export default function QrTerminalPage() {
     () => () => {
       holdTimersRef.current.forEach((timer) => clearTimeout(timer));
       holdTimersRef.current.clear();
-      if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
     },
     [],
   );
@@ -975,9 +942,7 @@ export default function QrTerminalPage() {
     setQueueLoading(true);
     try {
       const logs = await getUnsyncedLogs();
-      setQueueLogs(
-        logs.sort((a, b) => (a.device_timestamp < b.device_timestamp ? 1 : -1)),
-      );
+      setQueueLogs(logs.sort((a, b) => (a.device_timestamp < b.device_timestamp ? 1 : -1)));
     } catch {
       setQueueLogs([]);
     }
@@ -1022,105 +987,102 @@ export default function QrTerminalPage() {
   };
 
   const shown = records.length;
-  const stripText = cameraError
-    ? cameraError
-    : shown === 1
-      ? `${records[0].person?.name ?? "Unknown ID"} · record shown`
-      : shown > 1
-        ? `${shown} students on screen · record shown`
-        : started
-          ? otherCode
-            ? `Not a QR pass · ${otherCode}`
-            : "Looking for a QR pass"
-          : "Ready";
 
   return (
     <main
-      className={["qk-root", shown ? "has-record" : "", shown > 1 ? "has-pair" : ""]
+      className={["qk-root", "qk-split", shown ? "has-record" : "is-idle"]
         .filter(Boolean)
         .join(" ")}
     >
       {debugLine && <p className="qk-debug">{debugLine}</p>}
-
-      {/* A third code while two cards are still up. The gate asks the student
-          to wait; no card and no log, so nobody is counted twice. */}
-      {waitNotice && (
-        <div className="qk-wait" role="status">
-          <p className="qk-wait-kicker">Two students on screen</p>
-          <p className="qk-wait-title">Please wait</p>
-          <p className="qk-wait-note">Scan again when one card clears.</p>
-        </div>
-      )}
-      <section className="qk-stage">
-        <video ref={videoRef} className="qk-video" playsInline muted autoPlay />
-        <canvas ref={canvasRef} className="qk-hidden" />
-        <canvas ref={faceCanvasRef} className="qk-hidden" />
-        <div className="qk-vignette" aria-hidden />
-
-        <header className="qk-topbar">
-          <div className="qk-brand">
+      {/* The brand bar sits over the left half only, because the right half
+          is white. */}
+      <header className="qk-topbar">
+                {/* The logo already fills the left half, so the bar carries the words
+            only. */}
+        <div className="qk-brand">
+          {/* The light cut of the mark, transparent, so it reads on navy. */}
+          <span className="qk-brand-mark">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/isufst-logo-light.png"
-              alt="ISUFST"
-              className="qk-logo"
-            />
-            <div>
-              <p className="qk-school">Iloilo State University of Fisheries Science and Technology</p>
-              <p className="qk-sub">Smart Gate · Gate 01 · Main Entrance</p>
-            </div>
-          </div>
-          <div className="qk-status">
-            <span className="qk-clock">{clock}</span>
-          </div>
-        </header>
-
-        <div className={`qk-scan ${shown ? "is-dim" : ""}`}>
-          <div className="qk-frame">
-            <span className="qk-corner qk-tl" />
-            <span className="qk-corner qk-tr" />
-            <span className="qk-corner qk-bl" />
-            <span className="qk-corner qk-br" />
-            <span className="qk-sweep" />
-          </div>
-          <div className="qk-scan-copy">
-            <p className="qk-scan-kicker">Gate 01 · Main entrance</p>
-            <h1 className="qk-scan-title">
-              Show your <em>QR code</em>
-            </h1>
-            <span className="qk-scan-rule" aria-hidden />
-            <p className="qk-scan-hint">
-              {enrolled > 0
-                ? `${enrolled} records on this terminal`
-                : "Waiting for records to load"}
+            <img className="qk-logo" src="/isufst-logo-transparent.png" alt="" />
+          </span>
+          <div>
+            <p className="qk-school">
+              Iloilo State University of Fisheries Science and Technology - Dingle Campus
             </p>
           </div>
         </div>
+        <div className="qk-status">
+          <span className="qk-clock">{clock}</span>
+        </div>
+      </header>
 
-        {/* While the records load, hold the shape of the card that will appear,
-            so the screen never looks empty or frozen. */}
-        {started && !shown && enrolled === 0 && (
-          <div className="qk-skel" aria-hidden>
-            <span className="qk-skel-photo" />
-            <div className="qk-skel-lines">
-              <span className="qk-skel-line" style={{ width: "38%" }} />
-              <span className="qk-skel-line is-big" style={{ width: "68%" }} />
-              <span className="qk-skel-line" style={{ width: "52%" }} />
-            </div>
+      {/* The four values walk from left to right, under the header. The text
+          is doubled, so the line has no seam at the loop. */}
+      <div className="qk-motto" aria-label="Integrity, social justice, discipline, academic excellence">
+        <div className="qk-motto-track">
+          <span>{"Integrity\u2002◆\u2002Social Justice\u2002◆\u2002Discipline\u2002◆\u2002Academic Excellence\u2002◆"}</span>
+          <span aria-hidden="true">{"Integrity\u2002◆\u2002Social Justice\u2002◆\u2002Discipline\u2002◆\u2002Academic Excellence\u2002◆"}</span>
+        </div>
+      </div>
+
+      {/* Left half: the school logo while the gate waits, the record once a
+          code is read. */}
+      <section className="qk-info">
+        {!shown && (
+          <div className="qk-info-logo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/isufst-logo-transparent.png"
+              alt="Iloilo State University of Fisheries Science and Technology"
+            />
           </div>
         )}
+      </section>
 
-        <div className={`qk-strip ${shown ? "is-hidden" : ""}`}>
-          <span className="qk-dot-pulse" />
-          {stripText}
+      {/* Right half: one large square with the picture inside it. The white
+          around the square stays empty. */}
+      <section className="qk-stage">
+        <canvas ref={canvasRef} className="qk-hidden" />
+        <canvas ref={faceCanvasRef} className="qk-hidden" />
+
+        <div className="qk-reader">
+          {/* The first screen: the words stand above the scanner, so the
+              square stays a small window and the words stay big. */}
+          {!started && (
+            <div className="qk-start-copy">
+              <h1 className="qk-start-title">
+                Tap to <em>scan</em>
+              </h1>
+              <span className="qk-start-rule" aria-hidden />
+              <p className="qk-start-sub">Smart Gate · QR pass access terminal</p>
+            </div>
+          )}
+
+          <div className={`qk-frame ${cameraOn ? "" : "is-off"}`}>
+            <video ref={videoRef} className="qk-video" playsInline muted autoPlay />
+            {/* A fresh key restarts the pulse each time a record arrives. */}
+            <span className="qk-frame-fx" key={records[0]?.key ?? "idle"}>
+              <span className="qk-corner qk-tl" />
+              <span className="qk-corner qk-tr" />
+              <span className="qk-corner qk-bl" />
+              <span className="qk-corner qk-br" />
+              <span className="qk-sweep" />
+            </span>
+
+            {started && !cameraOn && (
+              <p className="qk-cam-note">{cameraError ?? "Starting the camera…"}</p>
+            )}
+          </div>
         </div>
+
       </section>
 
       <section
-        className={`qk-sheet ${shown ? "is-open" : ""} ${shown > 1 ? "is-pair" : ""}`}
+        className={`qk-sheet ${shown ? "is-open" : ""}`}
         aria-hidden={!shown}
       >
-        <div className={`qk-cards ${shown > 1 ? "is-pair" : ""}`}>
+        <div className="qk-cards">
           {records.map((entry) => {
             const photo = firstPhotoUrl(entry.person?.photo_url);
             const photoOk = !!photo && !failedPhotos.includes(photo);
@@ -1131,74 +1093,72 @@ export default function QrTerminalPage() {
                 ? entry.person?.host_name || entry.scannedId
                 : entry.person?.student_id || entry.scannedId;
             return (
-              <article className="qk-card" key={entry.key}>
-                {/* Blue band: the time this student came in. */}
-                <div className="qk-id-band">
-                  <span className="qk-band-label">Time in</span>
-                  <span className="qk-band-time">{timeLabel(entry.at)}</span>
+              <article className="qk-person" key={entry.key}>
+                {/* A round portrait, the name, then the facts. The face takes
+                    the most room, because it is read from a few steps away. */}
+                <div className="qk-person-photo">
+                  {photoOk ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={photo ?? ""}
+                      alt={entry.person?.name ?? ""}
+                      onError={() =>
+                        setFailedPhotos((prev) =>
+                          prev.includes(photo as string) ? prev : [...prev, photo as string],
+                        )
+                      }
+                    />
+                  ) : (
+                    <span className="qk-person-initials">
+                      {initialsOf(entry.person?.name) || "?"}
+                    </span>
+                  )}
                 </div>
 
-                {/* Printed-ID shape: the photo on the left, the school logo and
-                    the verdict in the column to its right. */}
-                <div className="qk-id-top">
-                  <div className="qk-portrait" data-tone={ok ? "ok" : "no"}>
-                    {photoOk ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={photo ?? ""}
-                        alt={entry.person?.name ?? ""}
-                        onError={() =>
-                          setFailedPhotos((prev) =>
-                            prev.includes(photo as string) ? prev : [...prev, photo as string],
-                          )
-                        }
-                      />
-                    ) : (
-                      <span className="qk-initials">
-                        {initialsOf(entry.person?.name) || "?"}
-                      </span>
-                    )}
+                {/* The facts sit beside the photo, one line each, with the
+                    label on the left and the value in large type on the right. */}
+                <div className="qk-person-body">
+                  <div className="qk-person-info">
+                    <div className="qk-person-row is-name">
+                    <span>Name</span>
+                    <strong>{entry.person?.name ?? "ID not recognised"}</strong>
                   </div>
 
-                  <div className="qk-id-side">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/isufst-logo.png" alt="ISUFST" className="qk-id-logo" />
-                    <span className="qk-id-campus">Dingle Campus</span>
-                    <span className="qk-grant" data-ok={ok}>
-                      {ok ? "Granted" : "Denied"}
+                  <div className="qk-person-row">
+                    <span>{entry.person?.uniform_type === "guest" ? "Purpose" : "Course"}</span>
+                    <strong>
+                      {entry.person?.uniform_type === "guest"
+                        ? entry.person?.purpose || "Guest"
+                        : entry.person?.department || "—"}
+                    </strong>
+                  </div>
+
+                  <div className="qk-person-row">
+                    <span>Year · Section</span>
+                    <strong>
+                      {[entry.person?.grade, entry.person?.section].filter(Boolean).join(" · ") ||
+                        "—"}
+                    </strong>
+                  </div>
+
+                    <div className="qk-person-row">
+                      <span>{entry.person?.uniform_type === "guest" ? "Host" : "ID No."}</span>
+                      <strong>{idNumber}</strong>
+                    </div>
+                  </div>
+
+                  <div className="qk-person-foot">
+                    <span className="qk-person-verdict" data-ok={ok}>
+                      {ok ? "Welcome" : "Denied"}
+                    </span>
+                    <span className="qk-person-stamp">
+                      <span className="qk-person-stamp-label">Time in</span>
+                      <span className="qk-person-stamp-time">{timeLabel(entry.at)}</span>
                     </span>
                   </div>
-                </div>
 
-                <p className="qk-id-no">
-                  <span>{entry.person?.uniform_type === "guest" ? "Host" : "ID No."}</span>
-                  {/* A long number steps down a size, so it is never cut. */}
-                  <strong data-long={String(idNumber).length > 9 ? "true" : undefined}>
-                    {idNumber}
-                  </strong>
-                  {/* Three sharp chevrons past the open end of the strip, as
-                      on the printed ID. */}
-                  <svg
-                    className="qk-id-chevrons"
-                    viewBox="0 0 68 40"
-                    preserveAspectRatio="none"
-                    aria-hidden
-                  >
-                    <path d="M2 2 L18 20 L2 38" />
-                    <path d="M26 2 L42 20 L26 38" />
-                    <path d="M50 2 L66 20 L50 38" />
-                  </svg>
-                </p>
-
-                <div className="qk-id-lines">
-                  <h2 className="qk-name">{entry.person?.name ?? "ID not recognised"}</h2>
-                  <p className="qk-id-course">
-                    {entry.person?.uniform_type === "guest"
-                      ? entry.person?.purpose || "Guest"
-                      : entry.person?.department || "—"}
-                  </p>
-                  {/* The reason shows only when the card says no. */}
-                  {!ok && <p className="qk-note">{entry.decision.note}</p>}
+                  {/* The reason shows only when the gate says no. */}
+                  {!ok && <p className="qk-person-note">{entry.decision.note}</p>}
                 </div>
               </article>
             );
@@ -1322,7 +1282,12 @@ export default function QrTerminalPage() {
             {syncInfo.error && <p className="qk-alert">Sync note: {syncInfo.error}</p>}
 
             <div className="qk-actions">
-              <button type="button" className="qk-btn is-primary" onClick={forceSync} disabled={syncing}>
+              <button
+                type="button"
+                className="qk-btn is-primary"
+                onClick={forceSync}
+                disabled={syncing}
+              >
                 {syncing ? "Syncing…" : "Force sync"}
               </button>
               <button type="button" className="qk-btn" onClick={() => window.location.reload()}>
@@ -1357,18 +1322,13 @@ export default function QrTerminalPage() {
                     : `${queueLogs.length} ${queueLogs.length === 1 ? "log waits" : "logs wait"}`}
                 </h2>
               </div>
-              <button
-                type="button"
-                className="qk-drawer-close"
-                onClick={() => setQueueOpen(false)}
-              >
+              <button type="button" className="qk-drawer-close" onClick={() => setQueueOpen(false)}>
                 Close
               </button>
             </header>
 
             <p className="qk-modal-note">
-              These reads stay on the tablet until the cloud takes them. Force sync sends them
-              now.
+              These reads stay on the tablet until the cloud takes them. Force sync sends them now.
             </p>
 
             {queueLoading ? (
@@ -1415,46 +1375,15 @@ export default function QrTerminalPage() {
         </div>
       )}
 
+      {/* The whole screen is the tap target on the first screen. The words sit
+          inside the square, on the white half. */}
       {!started && (
-        <button type="button" className="qk-start" onClick={start}>
-          <span className="qk-guilloche" aria-hidden />
-          <span className="qk-watermark" aria-hidden>
-            ISUFST
-          </span>
-
-          <header className="qk-start-top">
-            <span className="qk-chip is-ghost">{clock}</span>
-          </header>
-
-          <div className="qk-start-core">
-            <div className="qk-crest">
-              <span className="qk-ring is-outer" />
-              <span className="qk-ring is-dashed" />
-              <span className="qk-ring" />
-              <span className="qk-crest-plate">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/isufst-logo-light.png" alt="ISUFST" />
-              </span>
-            </div>
-
-            <p className="qk-start-overline">
-              Iloilo State University of Fisheries Science and Technology
-            </p>
-            <h1 className="qk-start-title">
-              Tap to <em>scan</em>
-            </h1>
-            <span className="qk-start-rule" aria-hidden />
-            <p className="qk-start-sub">Smart Gate · QR pass access terminal</p>
-          </div>
-
-          <footer className="qk-start-foot">
-            <span>Gate 01 · Main entrance</span>
-            <span className="qk-sep" aria-hidden />
-            <span>{enrolled} records offline</span>
-            <span className="qk-sep" aria-hidden />
-            <span>QR pass</span>
-          </footer>
-        </button>
+        <button
+          type="button"
+          className="qk-start"
+          onClick={start}
+          aria-label="Start scanning"
+        />
       )}
     </main>
   );
